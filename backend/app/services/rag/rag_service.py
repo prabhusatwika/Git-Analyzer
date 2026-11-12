@@ -18,7 +18,10 @@ from app.services.rag.file_detector import (
     FileDetector,
     normalize_repo_path,
 )
-from app.services.rag.prompt_service import PromptService
+from app.services.rag.prompt_service import (
+    PromptService,
+    format_repository_profile_summary,
+)
 from app.services.rag.question_classifier import QuestionClassifier
 from app.services.search.hybrid_search_service import HybridSearchService
 from app.services.search.query_expansion import has_exact_symbol_or_file_reference
@@ -196,7 +199,7 @@ class RAGService:
         self,
         repository_name: str,
         question: str,
-    ) -> tuple[FileDetectionReport, list[str] | None, set[str]]:
+    ) -> tuple[FileDetectionReport, list[str] | None, set[str], Any]:
         indexed_files: list[str] | None = None
         if _has_callable_attr(self.search_service, "list_indexed_files"):
             listed = self.search_service.list_indexed_files(repository_name)
@@ -206,6 +209,7 @@ class RAGService:
                 # Real HybridSearchService with genuinely 0 indexed files.
                 indexed_files = []
 
+        profile: Any = None
         profile_files: set[str] = set()
         profile_svc = getattr(self, "profile_service", None)
         if _has_callable_attr(profile_svc, "load_profile"):
@@ -223,7 +227,7 @@ class RAGService:
             question,
             indexed_files=manifest_for_detection,
         )
-        return report, indexed_files, profile_files
+        return report, indexed_files, profile_files, profile
 
     def _run_hybrid_search(
         self,
@@ -251,6 +255,28 @@ class RAGService:
                         search_kwargs["max_chunks_per_file"] = settings.HYBRID_MAX_CHUNKS_PER_FILE
         return self.search_service.search(**search_kwargs)
 
+    def _should_include_profile(self, intent: str) -> bool:
+        return intent == "repository" or intent in self.ANALYSIS_INTENTS
+
+    @staticmethod
+    def _build_retrieval_notes(report: FileDetectionReport) -> list[str]:
+        notes: list[str] = []
+        if report.unresolved_files:
+            missing_note = ", ".join(report.unresolved_files)
+            notes.append(
+                f"[NOTE: Requested file(s) not found in indexed repository manifest: "
+                f"{missing_note}]"
+            )
+        if report.ambiguous_matches:
+            ambig_note = "; ".join(
+                f"{name} -> {', '.join(paths)}"
+                for name, paths in report.ambiguous_matches.items()
+            )
+            notes.append(
+                f"[NOTE: Ambiguous filename match(es) in repository: {ambig_note}]"
+            )
+        return notes
+
     def _build_prompt(
         self,
         *,
@@ -259,7 +285,19 @@ class RAGService:
         resolved_files: Sequence[str],
         context: str,
         question: str,
+        repository_name: str | None = None,
+        profile_summary: str | None = None,
+        retrieval_notes: Sequence[str] = (),
     ) -> str:
+        if intent == "debugging":
+            return self.prompt_service.build_debugging_prompt(
+                context=context,
+                question=question,
+                repository_name=repository_name,
+                profile_summary=profile_summary,
+                retrieval_notes=retrieval_notes,
+            )
+
         if (
             (intent == "file" or (file_name and len(resolved_files) == 1))
             and intent not in self.ANALYSIS_INTENTS
@@ -267,12 +305,18 @@ class RAGService:
             return self.prompt_service.build_file_prompt(
                 context=context,
                 question=question,
+                repository_name=repository_name,
+                profile_summary=profile_summary,
+                retrieval_notes=retrieval_notes,
             )
 
         if intent == "repository":
             return self.prompt_service.build_repository_prompt(
                 context=context,
                 question=question,
+                repository_name=repository_name,
+                profile_summary=profile_summary,
+                retrieval_notes=retrieval_notes,
             )
 
         if intent in self.ANALYSIS_INTENTS:
@@ -280,11 +324,18 @@ class RAGService:
                 context=context,
                 question=question,
                 intent=intent,
+                repository_name=repository_name,
+                profile_summary=profile_summary,
+                retrieval_notes=retrieval_notes,
             )
 
         return self.prompt_service.build_code_prompt(
             context=context,
             question=question,
+            repository_name=repository_name,
+            profile_summary=profile_summary,
+            retrieval_notes=retrieval_notes,
+            intent=intent,
         )
 
     def _compute_context_budget(
@@ -294,6 +345,9 @@ class RAGService:
         file_name: str | None,
         resolved_files: Sequence[str],
         question: str,
+        repository_name: str | None = None,
+        profile_summary: str | None = None,
+        retrieval_notes: Sequence[str] = (),
     ) -> int:
         raw_num_ctx = getattr(self.llm_service, "num_ctx", None)
         effective_num_ctx = (
@@ -313,6 +367,9 @@ class RAGService:
             resolved_files=resolved_files,
             context="",
             question=question,
+            repository_name=repository_name,
+            profile_summary=profile_summary,
+            retrieval_notes=retrieval_notes,
         )
         return compute_context_char_budget(
             num_ctx=effective_num_ctx,
@@ -325,7 +382,7 @@ class RAGService:
     def ask(self, repository_name: str, question: str):
 
         intent = self.question_classifier.classify(question)
-        report, indexed_files, profile_files = self._resolve_file_detection(
+        report, indexed_files, profile_files, profile = self._resolve_file_detection(
             repository_name,
             question,
         )
@@ -468,20 +525,12 @@ class RAGService:
                 "sources": [],
             }
 
-        preamble_notes: list[str] = []
-        if report.unresolved_files:
-            missing_note = ", ".join(report.unresolved_files)
-            preamble_notes.append(
-                f"[NOTE: Requested file(s) not found in indexed repository manifest: "
-                f"{missing_note}]"
-            )
-        if report.ambiguous_matches:
-            ambig_note = "; ".join(
-                f"{name} -> {', '.join(paths)}"
-                for name, paths in report.ambiguous_matches.items()
-            )
-            preamble_notes.append(
-                f"[NOTE: Ambiguous filename match(es) in repository: {ambig_note}]"
+        retrieval_notes = self._build_retrieval_notes(report)
+        profile_summary = ""
+        if profile is not None and self._should_include_profile(intent):
+            profile_summary = format_repository_profile_summary(
+                profile,
+                max_chars=settings.RAG_PROFILE_SUMMARY_MAX_CHARS,
             )
 
         budget_chars = self._compute_context_budget(
@@ -489,6 +538,9 @@ class RAGService:
             file_name=file_name,
             resolved_files=report.resolved_files,
             question=question,
+            repository_name=repository_name,
+            profile_summary=profile_summary,
+            retrieval_notes=retrieval_notes,
         )
         packed = pack_context(
             search_results=search_results,
@@ -496,7 +548,7 @@ class RAGService:
             path_normalizer=self._get_relative_path,
             max_context_chars=budget_chars,
             max_merged_chunk_chars=settings.RAG_MAX_MERGED_CHUNK_CHARS,
-            preamble_notes=preamble_notes,
+            preamble_notes=(),
         )
 
         if packed.context_used == 0:
@@ -516,6 +568,9 @@ class RAGService:
             resolved_files=report.resolved_files,
             context=packed.formatted_context,
             question=question,
+            repository_name=repository_name,
+            profile_summary=profile_summary,
+            retrieval_notes=retrieval_notes,
         )
 
         try:

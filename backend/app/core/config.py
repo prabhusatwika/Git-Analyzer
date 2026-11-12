@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     RAG_MAX_MERGED_CHUNK_CHARS: int = 3600
     RAG_RESPONSE_TOKEN_RESERVE: int = 1536
     RAG_CHARS_PER_TOKEN_ESTIMATE: float = 2.5
+    RAG_PROFILE_SUMMARY_MAX_CHARS: int = 1200
 
     # Repository indexing safety limits
     INDEX_MAX_FILES: int = 1000
@@ -145,6 +146,7 @@ class Settings(BaseSettings):
         "RAG_MAX_CONTEXT_CHARS",
         "RAG_MAX_MERGED_CHUNK_CHARS",
         "RAG_RESPONSE_TOKEN_RESERVE",
+        "RAG_PROFILE_SUMMARY_MAX_CHARS",
         mode="before",
     )
     @classmethod
@@ -177,6 +179,16 @@ class Settings(BaseSettings):
         if value < 128 or value > 32768:
             raise ValueError(
                 f"RAG_RESPONSE_TOKEN_RESERVE must be between 128 and 32768, got {value!r}."
+            )
+        return int(value)
+
+    @field_validator("RAG_PROFILE_SUMMARY_MAX_CHARS")
+    @classmethod
+    def validate_rag_profile_summary_max_chars(cls, value: int) -> int:
+        if value < 200 or value > 10000:
+            raise ValueError(
+                "RAG_PROFILE_SUMMARY_MAX_CHARS must be between 200 and 10000, "
+                f"got {value!r}."
             )
         return int(value)
 

@@ -636,7 +636,8 @@ def test_rag_targeted_single_and_multi_file_merging_and_budget_end_to_end(
     assert "Context 3" not in multi_prompt
 
     # 3. Tight context budget drops lower-ranked file cleanly and excludes it from `sources`.
-    monkeypatch.setattr(settings, "RAG_MAX_CONTEXT_CHARS", 260)
+    # Budget allows unit 1 (~268 chars including Stage 2 `Cite As:` header) while dropping file 2.
+    monkeypatch.setattr(settings, "RAG_MAX_CONTEXT_CHARS", 280)
     rag.llm_service.generate_answer.reset_mock()
     tight_res = rag.ask("acme/packing", "Explain backend/helper.py and backend/long_calc.py")
     assert tight_res["context_used"] == 1

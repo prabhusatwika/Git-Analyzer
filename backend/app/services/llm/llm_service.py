@@ -1,14 +1,11 @@
 from ollama import chat
 
 from app.core.config import settings
+from app.services.rag.prompt_service import PromptService
 
 
 class LLMService:
-    SYSTEM_PROMPT = (
-        "You are an expert software engineer. "
-        "Answer questions only using the repository context provided. "
-        "If the answer is not present in the context, clearly say so."
-    )
+    SYSTEM_PROMPT = PromptService.SYSTEM_PROMPT
 
     def __init__(
         self,

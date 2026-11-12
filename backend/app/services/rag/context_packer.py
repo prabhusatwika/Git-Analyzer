@@ -250,8 +250,27 @@ def _can_merge_units(
     return merged_text, merged_start, merged_end
 
 
+def build_citation_handle(unit: PackedContextUnit) -> str | None:
+    """
+    Build the canonical inline citation handle for a packed context unit:
+    - Verified multi-line span: `[path:L10-L25]`
+    - Verified single line: `[path:L10]`
+    - Unverified or missing line bounds: `[path]`
+    - Missing file path: `None`
+    """
+    file_path = unit.file_path.strip()
+    if not file_path:
+        return None
+    if unit.start_line is not None and unit.end_line is not None:
+        if unit.start_line == unit.end_line:
+            return f"[{file_path}:L{unit.start_line}]"
+        return f"[{file_path}:L{unit.start_line}-L{unit.end_line}]"
+    return f"[{file_path}]"
+
+
 def format_context_unit(index: int, unit: PackedContextUnit) -> str:
     display_path = unit.file_path or _UNKNOWN_FILE_LABEL
+    citation_handle = build_citation_handle(unit)
     header_lines = [
         "===========================",
         f"Context {index}",
@@ -268,6 +287,8 @@ def format_context_unit(index: int, unit: PackedContextUnit) -> str:
         header_lines.append(f"Symbol: {unit.symbol_name}")
     if unit.chunk_type:
         header_lines.append(f"Chunk Type: {unit.chunk_type}")
+    if citation_handle:
+        header_lines.append(f"Cite As: {citation_handle}")
     if unit.truncated:
         if unit.omitted_start_line is not None and unit.omitted_end_line is not None:
             header_lines.append(
