@@ -645,3 +645,343 @@ def test_rag_targeted_single_and_multi_file_merging_and_budget_end_to_end(
     tight_prompt = rag.llm_service.generate_answer.call_args.args[0]
     assert "Context 1" in tight_prompt
     assert "Context 2" not in tight_prompt
+
+
+def test_priority_files_retain_method_bodies_under_multi_file_budget():
+    # Reproduce Q10: prediction.py has imports (L1-9), class header (L12),
+    # __init__ (L13-14), and two overlapping predict_next_day chunks (L16-66, L56-89)
+    # that merge to ~2100 formatted chars, alongside 9 secondary files filling ~8500 chars.
+    # Under the old uniform pass1_file_cap (2500), low-value stubs consumed ~1057 chars
+    # and predict_next_day() was skipped in Pass 1 and starved in Pass 2.
+    imports_doc = "\n".join(f"import mod_{i}" for i in range(1, 10))
+    init_doc = "    def __init__(self, client):\n        self.client = client"
+    method_part1 = "\n".join(
+        ["    def predict_next_day(self, symbol: str) -> dict:"]
+        + [f"        step_{i:02d} = compute_feature(symbol, {i})" for i in range(17, 67)]
+    )
+    overlap_tail = [f"        step_{i:02d} = compute_feature(symbol, {i})" for i in range(56, 67)]
+    tail_lines = [f"        tail_{i:02d} = refine_score({i})" for i in range(67, 89)] + [
+        "        return {'symbol': symbol, 'score': tail_88}"
+    ]
+    method_part2 = "\n".join(overlap_tail + tail_lines)
+
+    chunks = [
+        {
+            "id": "pred_imports",
+            "doc": imports_doc,
+            "meta": {
+                "repository_id": "acme/stocks",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 9,
+                "symbol_name": "imports",
+                "chunk_type": "imports",
+            },
+        },
+        {
+            "id": "pred_class",
+            "doc": "class PredictionService:",
+            "meta": {
+                "repository_id": "acme/stocks",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 12,
+                "end_line": 12,
+                "symbol_name": "PredictionService",
+                "chunk_type": "class",
+            },
+        },
+        {
+            "id": "pred_init",
+            "doc": init_doc,
+            "meta": {
+                "repository_id": "acme/stocks",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 13,
+                "end_line": 14,
+                "symbol_name": "PredictionService.__init__",
+                "chunk_type": "method",
+            },
+        },
+        {
+            "id": "pred_method_1",
+            "doc": method_part1,
+            "meta": {
+                "repository_id": "acme/stocks",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 16,
+                "end_line": 66,
+                "symbol_name": "predict_next_day",
+                "chunk_type": "method",
+            },
+        },
+        {
+            "id": "pred_method_2",
+            "doc": method_part2,
+            "meta": {
+                "repository_id": "acme/stocks",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 56,
+                "end_line": 89,
+                "symbol_name": "predict_next_day",
+                "chunk_type": "method",
+            },
+        },
+    ]
+
+    for idx in range(1, 10):
+        sec_body = "\n".join(
+            f"const sec_{idx}_line_{j:02d} = handle_{idx}({j});" for j in range(1, 22)
+        )
+        chunks.append(
+            {
+                "id": f"sec_{idx}",
+                "doc": sec_body,
+                "meta": {
+                    "repository_id": "acme/stocks",
+                    "file_path": f"frontend/components/widget_{idx}.tsx",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "end_line": 21,
+                    "symbol_name": f"Widget{idx}",
+                    "chunk_type": "component",
+                },
+            }
+        )
+
+    payload = _make_search_payload(chunks)
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/stocks",
+        max_context_chars=10000,
+        priority_files=["backend/app/services/prediction.py"],
+    )
+
+    assert packed.used_chars <= 10000
+    assert "def predict_next_day" in packed.formatted_context
+    assert "[backend/app/services/prediction.py:L16-L89]" in packed.formatted_context
+    secondary_sources = [
+        s["file_path"]
+        for s in packed.sources
+        if s["file_path"].startswith("frontend/components/")
+    ]
+    assert len(secondary_sources) >= 2
+
+    # Even when priority budget is much tighter than total file content, substantive
+    # method bodies must beat imports and trivial headers.
+    tight_prio = pack_context(
+        search_results=payload,
+        default_repository="acme/stocks",
+        max_context_chars=3600,
+        priority_files=["backend/app/services/prediction.py"],
+    )
+    assert tight_prio.used_chars <= 3600
+    assert "def predict_next_day" in tight_prio.formatted_context
+    assert "import mod_1" not in tight_prio.formatted_context
+    assert any(
+        s["file_path"].startswith("frontend/components/") for s in tight_prio.sources
+    )
+
+
+def test_priority_files_leave_room_for_secondary_files():
+    large_priority_chunks = [
+        {
+            "id": f"prio_{i}",
+            "doc": "\n".join(
+                [f"def priority_worker_{i}(x: int) -> int:"]
+                + [f"    val_{j} = x + {j} * 123456789" for j in range(1, 22)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/core/engine.py",
+                "language": "python",
+                "start_line": i * 25 + 1,
+                "end_line": i * 25 + 22,
+                "symbol_name": f"priority_worker_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(6)
+    ]
+    secondary_chunks = [
+        {
+            "id": f"sec_{i}",
+            "doc": "\n".join(
+                [f"def secondary_helper_{i}(y: int) -> int:"]
+                + [f"    res_{j} = y + {j} * 987654321" for j in range(1, 14)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": f"backend/app/utils/helper_{i}.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 14,
+                "symbol_name": f"secondary_helper_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(4)
+    ]
+
+    packed = pack_context(
+        search_results=_make_search_payload(large_priority_chunks + secondary_chunks),
+        default_repository="acme/demo",
+        max_context_chars=4000,
+        priority_files=["backend/app/core/engine.py"],
+    )
+
+    assert packed.used_chars <= 4000
+    prio_chars = sum(
+        len(u.content) for u in packed.units if u.file_path == "backend/app/core/engine.py"
+    )
+    sec_units = [u for u in packed.units if u.file_path != "backend/app/core/engine.py"]
+    assert prio_chars > 0
+    assert prio_chars <= int(4000 * 0.65)
+    assert len(sec_units) >= 2
+    assert any(s["file_path"].startswith("backend/app/utils/helper_") for s in packed.sources)
+
+
+def test_multiple_priority_files_receive_fair_allocation():
+    prio_a = [
+        {
+            "id": f"a_{i}",
+            "doc": "\n".join(
+                [f"def service_a_{i}(item: str) -> str:"]
+                + [f"    line_{j} = f'{{item}}_{j}_{'x' * 25}'" for j in range(1, 16)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/alpha.py",
+                "language": "python",
+                "start_line": i * 20 + 1,
+                "end_line": i * 20 + 16,
+                "symbol_name": f"service_a_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(5)
+    ]
+    prio_b = [
+        {
+            "id": f"b_{i}",
+            "doc": "\n".join(
+                [f"def service_b_{i}(item: str) -> str:"]
+                + [f"    line_{j} = f'{{item}}_{j}_{'y' * 25}'" for j in range(1, 16)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/beta.py",
+                "language": "python",
+                "start_line": i * 20 + 1,
+                "end_line": i * 20 + 16,
+                "symbol_name": f"service_b_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(5)
+    ]
+    sec_c = [
+        {
+            "id": f"c_{i}",
+            "doc": f"def helper_c_{i}():\n    return '{'z' * 120}'\n",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": f"backend/app/utils/extra_{i}.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 2,
+                "symbol_name": f"helper_c_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(4)
+    ]
+
+    packed = pack_context(
+        search_results=_make_search_payload(prio_a + prio_b + sec_c),
+        default_repository="acme/demo",
+        max_context_chars=5000,
+        priority_files=[
+            "backend/app/services/alpha.py",
+            "backend/app/services/beta.py",
+        ],
+    )
+
+    assert packed.used_chars <= 5000
+    a_units = [u for u in packed.units if u.file_path == "backend/app/services/alpha.py"]
+    b_units = [u for u in packed.units if u.file_path == "backend/app/services/beta.py"]
+    sec_units = [u for u in packed.units if u.file_path.startswith("backend/app/utils/")]
+
+    assert len(a_units) >= 1
+    assert len(b_units) >= 1
+    assert len(sec_units) >= 1
+
+    a_chars = sum(len(u.content) for u in a_units)
+    b_chars = sum(len(u.content) for u in b_units)
+    assert min(a_chars, b_chars) >= max(a_chars, b_chars) * 0.4
+
+
+def test_tight_budget_truncates_top_ranked_unit_before_lower_rank_fallback():
+    # Reproduce Q6c: rank-0 prediction.py unit (~1050 chars) exceeds tight 407-char
+    # budget while rank-1 instrument-hero.tsx (~320 chars) fits within 407 chars.
+    # The top-ranked unit must be truncated rather than silently skipped.
+    pred_lines = ["def predict_next_day(symbol: str, days: int = 30) -> dict:"] + [
+        f"    val_{i:02d} = compute_signal(symbol, {i})" for i in range(17, 41)
+    ]
+    payload = _make_search_payload(
+        [
+            {
+                "id": "q6c_top",
+                "doc": "\n".join(pred_lines),
+                "meta": {
+                    "repository_id": "acme/stocks",
+                    "file_path": "backend/app/services/prediction.py",
+                    "language": "python",
+                    "start_line": 16,
+                    "end_line": 40,
+                    "symbol_name": "predict_next_day",
+                    "chunk_type": "method",
+                },
+            },
+            {
+                "id": "q6c_second",
+                "doc": "export function InstrumentHero() {\n  return <section>Hero</section>;\n}",
+                "meta": {
+                    "repository_id": "acme/stocks",
+                    "file_path": "frontend/components/instrument-hero.tsx",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "end_line": 3,
+                    "symbol_name": "InstrumentHero",
+                    "chunk_type": "component",
+                },
+            },
+        ]
+    )
+
+    for prio in ((), ["backend/app/services/prediction.py"]):
+        packed = pack_context(
+            search_results=payload,
+            default_repository="acme/stocks",
+            max_context_chars=407,
+            priority_files=prio,
+        )
+        assert packed.context_used == 1
+        assert packed.used_chars <= 407
+        assert packed.truncated_unit_count == 1
+        assert packed.units[0].file_path == "backend/app/services/prediction.py"
+        assert packed.units[0].start_line == 16
+        assert packed.units[0].end_line is not None
+        assert 16 <= packed.units[0].end_line < 40
+        assert (
+            f"[backend/app/services/prediction.py:L16-L{packed.units[0].end_line}]"
+            in packed.formatted_context
+        )
+        assert "Note: Truncated to fit context budget" in packed.formatted_context
+        assert packed.sources == [
+            {"file_path": "backend/app/services/prediction.py", "language": "python"}
+        ]

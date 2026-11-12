@@ -549,6 +549,7 @@ class RAGService:
             max_context_chars=budget_chars,
             max_merged_chunk_chars=settings.RAG_MAX_MERGED_CHUNK_CHARS,
             preamble_notes=(),
+            priority_files=report.resolved_files,
         )
 
         if packed.context_used == 0:

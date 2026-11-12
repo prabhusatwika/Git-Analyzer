@@ -306,6 +306,342 @@ def _unit_file_bucket(unit: PackedContextUnit, fallback_idx: int) -> tuple[Any, 
     return ("file", unit.repository_id.lower(), unit.file_path.lower())
 
 
+_SUBSTANTIVE_CHUNK_TYPES = frozenset(
+    {
+        "function",
+        "method",
+        "async_function",
+        "async_method",
+        "component",
+        "hook",
+        "handler",
+        "route",
+    }
+)
+
+
+def _priority_unit_sort_key(
+    unit: PackedContextUnit,
+    merged_idx: int,
+) -> tuple[int, int, int, int]:
+    """
+    Order units within an explicitly requested priority file so substantive
+    method/function/class bodies are packed before imports and trivial stubs
+    when the file exceeds its bounded priority budget.
+    """
+    ctype = unit.chunk_type.strip().lower()
+    sym = unit.symbol_name.strip().lower()
+    stripped = unit.content.strip()
+    line_count = len(stripped.splitlines()) if stripped else 0
+
+    if ctype == "imports" or sym == "imports":
+        tier = 2
+        sub_rank = 1
+    elif len(stripped) <= 120 and line_count <= 4:
+        # Small class/interface header stubs or trivial 1-3 line __init__ methods.
+        tier = 1
+        sub_rank = 0 if ctype in _SUBSTANTIVE_CHUNK_TYPES else 1
+    else:
+        tier = 0
+        sub_rank = 0 if ctype in _SUBSTANTIVE_CHUNK_TYPES else 1
+
+    return (tier, sub_rank, unit.rank, merged_idx)
+
+
+def _pack_non_priority_units(
+    *,
+    merged_units: list[PackedContextUnit],
+    remaining_budget: int,
+) -> list[PackedContextUnit]:
+    distinct_files = {_unit_file_bucket(u, i) for i, u in enumerate(merged_units)}
+    selected_units: list[PackedContextUnit] = []
+    if len(distinct_files) <= 1:
+        used = 0
+        for u in merged_units:
+            idx_1 = len(selected_units) + 1
+            rendered = format_context_unit(idx_1, u)
+            cost = len(rendered) + (1 if selected_units else 0)
+            if used + cost <= remaining_budget:
+                selected_units.append(u)
+                used += cost
+        return selected_units
+
+    pass1_file_cap = max(1, remaining_budget // min(len(distinct_files), 4))
+    selected_indices: list[int] = []
+    selected_set: set[int] = set()
+    file_chars: dict[tuple[Any, ...], int] = {}
+    file_counts: dict[tuple[Any, ...], int] = {}
+    used = 0
+
+    # Pass 1: preserve rank order while ensuring no single file monopolizes budget.
+    for idx, u in enumerate(merged_units):
+        fkey = _unit_file_bucket(u, idx)
+        rendered = format_context_unit(len(selected_indices) + 1, u)
+        cost = len(rendered) + (1 if selected_indices else 0)
+        if used + cost > remaining_budget:
+            continue
+        if file_counts.get(fkey, 0) == 0 or (
+            file_chars.get(fkey, 0) + cost <= pass1_file_cap
+        ):
+            selected_indices.append(idx)
+            selected_set.add(idx)
+            file_counts[fkey] = file_counts.get(fkey, 0) + 1
+            file_chars[fkey] = file_chars.get(fkey, 0) + cost
+            used += cost
+
+    # Pass 2: backfill any remaining budget in exact retrieval rank order.
+    for idx, u in enumerate(merged_units):
+        if idx in selected_set:
+            continue
+        rendered = format_context_unit(len(selected_indices) + 1, u)
+        cost = len(rendered) + (1 if selected_indices else 0)
+        if used + cost <= remaining_budget:
+            selected_indices.append(idx)
+            selected_set.add(idx)
+            used += cost
+
+    selected_units = [merged_units[i] for i in sorted(selected_indices)]
+    while selected_units:
+        trial = "\n".join(
+            format_context_unit(i, u) for i, u in enumerate(selected_units, start=1)
+        )
+        if len(trial) <= remaining_budget:
+            break
+        selected_units.pop()
+    return selected_units
+
+
+def _normalize_priority_files(
+    priority_files: Sequence[str],
+    path_normalizer: Callable[[str], str] | None,
+) -> set[str]:
+    normalized: set[str] = set()
+    for raw in priority_files:
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        cleaned = raw.strip()
+        if path_normalizer is not None:
+            cleaned = path_normalizer(cleaned)
+        norm = normalize_repo_path(cleaned).lower()
+        if norm:
+            normalized.add(norm)
+    return normalized
+
+
+def _pack_priority_aware_units(
+    *,
+    merged_units: list[PackedContextUnit],
+    priority_indices: list[int],
+    secondary_indices: list[int],
+    remaining_budget: int,
+) -> list[PackedContextUnit]:
+    """
+    Allocate bounded priority budget (up to 65% when secondary context exists
+    and budget allows splitting) fairly across priority files while preferring
+    substantive symbol bodies over imports/trivial stubs, then allocate remaining
+    budget (>= 35% when secondary chunks exist) across secondary files and
+    backfill any unused capacity.
+    """
+    prio_buckets: dict[tuple[Any, ...], list[int]] = {}
+    for idx in priority_indices:
+        fkey = _unit_file_bucket(merged_units[idx], idx)
+        prio_buckets.setdefault(fkey, []).append(idx)
+
+    for bucket_list in prio_buckets.values():
+        bucket_list.sort(key=lambda idx: _priority_unit_sort_key(merged_units[idx], idx))
+
+    bucket_keys = list(prio_buckets.keys())
+    has_secondary = bool(secondary_indices)
+    split_priority_cap = int(remaining_budget * 0.65)
+    # Only enforce the 65/35 split when priority still receives enough room for a
+    # header + substantive snippet (~>=350 chars); under ultra-tight budgets (<540 chars)
+    # avoid starving the top priority file below header overhead.
+    if has_secondary and split_priority_cap >= 350:
+        priority_budget = split_priority_cap
+    else:
+        priority_budget = remaining_budget
+    per_prio_cap = max(1, priority_budget // max(1, len(bucket_keys)))
+
+    # Precompute total formatted size per priority bucket so multi-file fairness
+    # only truncates an oversized first unit to the extent needed by peer priority files.
+    bucket_total_costs: dict[tuple[Any, ...], int] = {
+        fkey: sum(
+            len(format_context_unit(i + 1, merged_units[idx]))
+            for i, idx in enumerate(idxs)
+        )
+        for fkey, idxs in prio_buckets.items()
+    }
+
+    selected_indices: list[int] = []
+    selected_set: set[int] = set()
+    unit_overrides: dict[int, PackedContextUnit] = {}
+    file_chars: dict[tuple[Any, ...], int] = {}
+    file_counts: dict[tuple[Any, ...], int] = {}
+    used = 0
+
+    def _try_select(idx: int, fkey: tuple[Any, ...], unit_obj: PackedContextUnit) -> bool:
+        nonlocal used
+        rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+        cost = len(rendered) + (1 if selected_indices else 0)
+        if used + cost > remaining_budget:
+            return False
+        selected_indices.append(idx)
+        selected_set.add(idx)
+        if unit_obj is not merged_units[idx]:
+            unit_overrides[idx] = unit_obj
+        file_counts[fkey] = file_counts.get(fkey, 0) + 1
+        file_chars[fkey] = file_chars.get(fkey, 0) + cost
+        used += cost
+        return True
+
+    # Priority Pass A: round-robin across priority files up to fair per-file capacity.
+    cursors = {fkey: 0 for fkey in bucket_keys}
+    while True:
+        added_any = False
+        for fkey in bucket_keys:
+            bucket = prio_buckets[fkey]
+            while cursors[fkey] < len(bucket):
+                idx = bucket[cursors[fkey]]
+                cursors[fkey] += 1
+                if idx in selected_set:
+                    continue
+                unit_obj = merged_units[idx]
+                rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+                cost = len(rendered) + (1 if selected_indices else 0)
+                other_demand = sum(
+                    min(per_prio_cap, bucket_total_costs[ok])
+                    for ok in bucket_keys
+                    if ok != fkey and file_counts.get(ok, 0) == 0
+                )
+                fair_room_for_first = max(
+                    per_prio_cap,
+                    priority_budget - used - other_demand,
+                )
+
+                if used + cost > priority_budget or (
+                    len(bucket_keys) >= 2
+                    and file_counts.get(fkey, 0) == 0
+                    and per_prio_cap >= 350
+                    and cost > fair_room_for_first
+                ):
+                    if file_counts.get(fkey, 0) == 0:
+                        max_for_first = (
+                            fair_room_for_first
+                            if len(bucket_keys) >= 2
+                            else priority_budget - used
+                        )
+                        avail_for_file = min(
+                            priority_budget - used,
+                            max_for_first,
+                        ) - (1 if selected_indices else 0)
+                        if avail_for_file >= 150:
+                            trimmed = _truncate_unit_to_budget(
+                                index=len(selected_indices) + 1,
+                                unit=unit_obj,
+                                budget_chars=avail_for_file,
+                            )
+                            if trimmed is not None and _try_select(idx, fkey, trimmed):
+                                added_any = True
+                                break
+                    continue
+                if file_counts.get(fkey, 0) == 0 or (
+                    file_chars.get(fkey, 0) + cost <= per_prio_cap
+                ):
+                    if _try_select(idx, fkey, unit_obj):
+                        added_any = True
+                        break
+        if not added_any:
+            break
+
+    # Priority Pass B: round-robin backfill within priority_budget across priority files.
+    rem_cursors = {fkey: 0 for fkey in bucket_keys}
+    while True:
+        added_any = False
+        for fkey in bucket_keys:
+            bucket = prio_buckets[fkey]
+            while rem_cursors[fkey] < len(bucket):
+                idx = bucket[rem_cursors[fkey]]
+                rem_cursors[fkey] += 1
+                if idx in selected_set:
+                    continue
+                unit_obj = merged_units[idx]
+                rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+                cost = len(rendered) + (1 if selected_indices else 0)
+                if used + cost <= priority_budget:
+                    if _try_select(idx, fkey, unit_obj):
+                        added_any = True
+                        break
+        if not added_any:
+            break
+
+    # Secondary Pass 1 & 2: fill remaining budget (>= 35% when priority used <= 65%).
+    if secondary_indices and used < remaining_budget:
+        secondary_remaining = remaining_budget - used
+        sec_buckets = {
+            _unit_file_bucket(merged_units[idx], idx) for idx in secondary_indices
+        }
+        pass1_sec_cap = max(
+            1, secondary_remaining // min(max(1, len(sec_buckets)), 4)
+        )
+
+        for idx in secondary_indices:
+            fkey = _unit_file_bucket(merged_units[idx], idx)
+            unit_obj = merged_units[idx]
+            rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+            cost = len(rendered) + (1 if selected_indices else 0)
+            if used + cost > remaining_budget:
+                continue
+            if file_counts.get(fkey, 0) == 0 or (
+                file_chars.get(fkey, 0) + cost <= pass1_sec_cap
+            ):
+                _try_select(idx, fkey, unit_obj)
+
+        for idx in secondary_indices:
+            if idx in selected_set:
+                continue
+            fkey = _unit_file_bucket(merged_units[idx], idx)
+            unit_obj = merged_units[idx]
+            rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+            cost = len(rendered) + (1 if selected_indices else 0)
+            if used + cost <= remaining_budget:
+                _try_select(idx, fkey, unit_obj)
+
+    # Final spare-budget backfill for remaining priority units if secondary files
+    # did not consume all remaining budget.
+    if used < remaining_budget:
+        spare_cursors = {fkey: 0 for fkey in bucket_keys}
+        while True:
+            added_any = False
+            for fkey in bucket_keys:
+                bucket = prio_buckets[fkey]
+                while spare_cursors[fkey] < len(bucket):
+                    idx = bucket[spare_cursors[fkey]]
+                    spare_cursors[fkey] += 1
+                    if idx in selected_set:
+                        continue
+                    unit_obj = merged_units[idx]
+                    rendered = format_context_unit(len(selected_indices) + 1, unit_obj)
+                    cost = len(rendered) + (1 if selected_indices else 0)
+                    if used + cost <= remaining_budget:
+                        if _try_select(idx, fkey, unit_obj):
+                            added_any = True
+                            break
+            if not added_any:
+                break
+
+    selected_units = [
+        unit_overrides.get(i, merged_units[i]) for i in sorted(selected_indices)
+    ]
+    while selected_units:
+        trial = "\n".join(
+            format_context_unit(i, u) for i, u in enumerate(selected_units, start=1)
+        )
+        if len(trial) <= remaining_budget:
+            break
+        selected_units.pop()
+    return selected_units
+
+
 def _truncate_unit_to_budget(
     *,
     index: int,
@@ -437,6 +773,7 @@ def pack_context(
     max_context_chars: int,
     max_merged_chunk_chars: int | None = None,
     preamble_notes: Sequence[str] = (),
+    priority_files: Sequence[str] = (),
 ) -> PackedContextResult:
     """
     Deterministically deduplicate, merge compatible adjacent/overlapping same-file
@@ -646,59 +983,67 @@ def pack_context(
     if len(full_joined) <= remaining_budget:
         selected_units = list(merged_units)
     else:
-        distinct_files = {_unit_file_bucket(u, i) for i, u in enumerate(merged_units)}
-        if len(distinct_files) <= 1:
-            used = 0
-            for u in merged_units:
-                idx_1 = len(selected_units) + 1
-                rendered = format_context_unit(idx_1, u)
-                cost = len(rendered) + (1 if selected_units else 0)
-                if used + cost <= remaining_budget:
-                    selected_units.append(u)
-                    used += cost
-        else:
-            pass1_file_cap = max(1, remaining_budget // min(len(distinct_files), 4))
-            selected_indices: list[int] = []
-            selected_set: set[int] = set()
-            file_chars: dict[tuple[Any, ...], int] = {}
-            file_counts: dict[tuple[Any, ...], int] = {}
-            used = 0
+        priority_set = _normalize_priority_files(priority_files, path_normalizer)
+        priority_indices = [
+            i
+            for i, u in enumerate(merged_units)
+            if u.file_path and u.file_path.lower() in priority_set
+        ]
+        secondary_indices = [
+            i
+            for i, u in enumerate(merged_units)
+            if not (u.file_path and u.file_path.lower() in priority_set)
+        ]
 
-            # Pass 1: preserve rank order while ensuring no single file monopolizes budget.
-            for idx, u in enumerate(merged_units):
-                fkey = _unit_file_bucket(u, idx)
-                rendered = format_context_unit(len(selected_indices) + 1, u)
-                cost = len(rendered) + (1 if selected_indices else 0)
-                if used + cost > remaining_budget:
-                    continue
-                if file_counts.get(fkey, 0) == 0 or (
-                    file_chars.get(fkey, 0) + cost <= pass1_file_cap
-                ):
-                    selected_indices.append(idx)
-                    selected_set.add(idx)
-                    file_counts[fkey] = file_counts.get(fkey, 0) + 1
-                    file_chars[fkey] = file_chars.get(fkey, 0) + cost
-                    used += cost
-
-            # Pass 2: backfill any remaining budget in exact retrieval rank order.
-            for idx, u in enumerate(merged_units):
-                if idx in selected_set:
-                    continue
-                rendered = format_context_unit(len(selected_indices) + 1, u)
-                cost = len(rendered) + (1 if selected_indices else 0)
-                if used + cost <= remaining_budget:
-                    selected_indices.append(idx)
-                    selected_set.add(idx)
-                    used += cost
-
-            selected_units = [merged_units[i] for i in sorted(selected_indices)]
-            while selected_units:
-                trial = "\n".join(
-                    format_context_unit(i, u) for i, u in enumerate(selected_units, start=1)
+        # Q6c oversized top-ranked unit fallback: if merged_units[0] exceeds the
+        # remaining budget on its own, truncate it deterministically rather than
+        # silently skipping it in favor of tiny lower-ranked chunks.
+        if merged_units:
+            u0 = merged_units[0]
+            u0_cost = len(format_context_unit(1, u0))
+            u0_is_prio = bool(u0.file_path and u0.file_path.lower() in priority_set)
+            split_prio_cap = int(remaining_budget * 0.65)
+            # When priority-aware splitting has >=350 chars for priority units,
+            # _pack_priority_aware_units truncates oversized priority units itself
+            # with exact multi-priority-file fairness without double-truncation.
+            handled_by_priority_pass = (
+                bool(priority_indices)
+                and u0_is_prio
+                and (not secondary_indices or split_prio_cap >= 350)
+            )
+            if u0_cost > remaining_budget and not handled_by_priority_pass and (
+                not priority_indices or u0_is_prio
+            ):
+                distinct_files_all = {
+                    _unit_file_bucket(u, i) for i, u in enumerate(merged_units)
+                }
+                if len(distinct_files_all) <= 1 or remaining_budget < 800:
+                    trunc_budget = remaining_budget
+                else:
+                    trunc_budget = min(
+                        remaining_budget,
+                        max(600, remaining_budget // 2),
+                    )
+                trimmed_u0 = _truncate_unit_to_budget(
+                    index=1,
+                    unit=u0,
+                    budget_chars=trunc_budget,
                 )
-                if len(trial) <= remaining_budget:
-                    break
-                selected_units.pop()
+                if trimmed_u0 is not None:
+                    merged_units[0] = trimmed_u0
+
+        if priority_indices:
+            selected_units = _pack_priority_aware_units(
+                merged_units=merged_units,
+                priority_indices=priority_indices,
+                secondary_indices=secondary_indices,
+                remaining_budget=remaining_budget,
+            )
+        else:
+            selected_units = _pack_non_priority_units(
+                merged_units=merged_units,
+                remaining_budget=remaining_budget,
+            )
 
         # Oversized first-chunk fallback: never return 0 if unit[0] can be safely line-trimmed.
         if not selected_units and merged_units:
