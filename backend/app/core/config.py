@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     OLLAMA_TEMPERATURE: float = 0.1
     OLLAMA_TOP_P: float = 0.9
 
+    # RAG context packing & budget settings (conservative defaults for local llama3.2)
+    RAG_MAX_CONTEXT_CHARS: int = 10000
+    RAG_MAX_MERGED_CHUNK_CHARS: int = 3600
+    RAG_RESPONSE_TOKEN_RESERVE: int = 1536
+    RAG_CHARS_PER_TOKEN_ESTIMATE: float = 2.5
+
     # Repository indexing safety limits
     INDEX_MAX_FILES: int = 1000
     INDEX_MAX_FILE_SIZE_BYTES: int = 1_048_576
@@ -133,6 +139,62 @@ class Settings(BaseSettings):
     def validate_non_negative_weight(cls, value: float) -> float:
         if not math.isfinite(value) or value < 0.0:
             raise ValueError("Search weight must be a finite non-negative number.")
+        return float(value)
+
+    @field_validator(
+        "RAG_MAX_CONTEXT_CHARS",
+        "RAG_MAX_MERGED_CHUNK_CHARS",
+        "RAG_RESPONSE_TOKEN_RESERVE",
+        mode="before",
+    )
+    @classmethod
+    def reject_bool_for_rag_budget_ints(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("RAG context budget setting cannot be a boolean.")
+        return value
+
+    @field_validator("RAG_MAX_CONTEXT_CHARS")
+    @classmethod
+    def validate_rag_max_context_chars(cls, value: int) -> int:
+        if value < 200 or value > 200000:
+            raise ValueError(
+                f"RAG_MAX_CONTEXT_CHARS must be between 200 and 200000, got {value!r}."
+            )
+        return int(value)
+
+    @field_validator("RAG_MAX_MERGED_CHUNK_CHARS")
+    @classmethod
+    def validate_rag_max_merged_chunk_chars(cls, value: int) -> int:
+        if value < 100 or value > 100000:
+            raise ValueError(
+                f"RAG_MAX_MERGED_CHUNK_CHARS must be between 100 and 100000, got {value!r}."
+            )
+        return int(value)
+
+    @field_validator("RAG_RESPONSE_TOKEN_RESERVE")
+    @classmethod
+    def validate_rag_response_token_reserve(cls, value: int) -> int:
+        if value < 128 or value > 32768:
+            raise ValueError(
+                f"RAG_RESPONSE_TOKEN_RESERVE must be between 128 and 32768, got {value!r}."
+            )
+        return int(value)
+
+    @field_validator("RAG_CHARS_PER_TOKEN_ESTIMATE", mode="before")
+    @classmethod
+    def reject_bool_for_rag_chars_per_token(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("RAG_CHARS_PER_TOKEN_ESTIMATE cannot be a boolean.")
+        return value
+
+    @field_validator("RAG_CHARS_PER_TOKEN_ESTIMATE")
+    @classmethod
+    def validate_rag_chars_per_token(cls, value: float) -> float:
+        if not math.isfinite(value) or value < 1.0 or value > 6.0:
+            raise ValueError(
+                "RAG_CHARS_PER_TOKEN_ESTIMATE must be a finite number between 1.0 and 6.0, "
+                f"got {value!r}."
+            )
         return float(value)
 
     @field_validator("BGE_QUERY_PREFIX")

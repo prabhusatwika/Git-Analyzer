@@ -1,5 +1,6 @@
 
 import inspect
+from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,10 @@ from unittest.mock import NonCallableMock
 from app.core.config import settings
 from app.services.indexing.repo_profile_service import RepositoryProfileService
 from app.services.llm.llm_service import LLMService
+from app.services.rag.context_packer import (
+    compute_context_char_budget,
+    pack_context,
+)
 from app.services.rag.file_detector import (
     FileDetectionReport,
     FileDetector,
@@ -246,6 +251,77 @@ class RAGService:
                         search_kwargs["max_chunks_per_file"] = settings.HYBRID_MAX_CHUNKS_PER_FILE
         return self.search_service.search(**search_kwargs)
 
+    def _build_prompt(
+        self,
+        *,
+        intent: str,
+        file_name: str | None,
+        resolved_files: Sequence[str],
+        context: str,
+        question: str,
+    ) -> str:
+        if (
+            (intent == "file" or (file_name and len(resolved_files) == 1))
+            and intent not in self.ANALYSIS_INTENTS
+        ):
+            return self.prompt_service.build_file_prompt(
+                context=context,
+                question=question,
+            )
+
+        if intent == "repository":
+            return self.prompt_service.build_repository_prompt(
+                context=context,
+                question=question,
+            )
+
+        if intent in self.ANALYSIS_INTENTS:
+            return self.prompt_service.build_project_analysis_prompt(
+                context=context,
+                question=question,
+                intent=intent,
+            )
+
+        return self.prompt_service.build_code_prompt(
+            context=context,
+            question=question,
+        )
+
+    def _compute_context_budget(
+        self,
+        *,
+        intent: str,
+        file_name: str | None,
+        resolved_files: Sequence[str],
+        question: str,
+    ) -> int:
+        raw_num_ctx = getattr(self.llm_service, "num_ctx", None)
+        effective_num_ctx = (
+            raw_num_ctx
+            if isinstance(raw_num_ctx, int)
+            and not isinstance(raw_num_ctx, bool)
+            and raw_num_ctx > 0
+            else settings.OLLAMA_NUM_CTX
+        )
+        raw_sys_prompt = getattr(self.llm_service, "SYSTEM_PROMPT", None)
+        effective_sys_prompt = (
+            raw_sys_prompt if isinstance(raw_sys_prompt, str) else LLMService.SYSTEM_PROMPT
+        )
+        prompt_without_context = self._build_prompt(
+            intent=intent,
+            file_name=file_name,
+            resolved_files=resolved_files,
+            context="",
+            question=question,
+        )
+        return compute_context_char_budget(
+            num_ctx=effective_num_ctx,
+            non_context_chars=len(effective_sys_prompt) + len(prompt_without_context),
+            max_context_chars=settings.RAG_MAX_CONTEXT_CHARS,
+            response_token_reserve=settings.RAG_RESPONSE_TOKEN_RESERVE,
+            chars_per_token=settings.RAG_CHARS_PER_TOKEN_ESTIMATE,
+        )
+
     def ask(self, repository_name: str, question: str):
 
         intent = self.question_classifier.classify(question)
@@ -380,7 +456,6 @@ class RAGService:
             )
 
         documents = search_results.get("documents", [[]])[0]
-        metadatas = search_results.get("metadatas", [[]])[0]
 
         if not documents:
             return {
@@ -393,10 +468,10 @@ class RAGService:
                 "sources": [],
             }
 
-        context_parts = []
+        preamble_notes: list[str] = []
         if report.unresolved_files:
             missing_note = ", ".join(report.unresolved_files)
-            context_parts.append(
+            preamble_notes.append(
                 f"[NOTE: Requested file(s) not found in indexed repository manifest: "
                 f"{missing_note}]"
             )
@@ -405,66 +480,43 @@ class RAGService:
                 f"{name} -> {', '.join(paths)}"
                 for name, paths in report.ambiguous_matches.items()
             )
-            context_parts.append(
+            preamble_notes.append(
                 f"[NOTE: Ambiguous filename match(es) in repository: {ambig_note}]"
             )
 
-        for i, (doc, meta) in enumerate(
-            zip(documents, metadatas),
-            start=1,
-        ):
-            file_path = meta.get("file_path", "Unknown File")
-            language = meta.get("language", "")
-            relative_path = self._get_relative_path(file_path)
-            start_line = meta.get("start_line")
-            end_line = meta.get("end_line")
-            symbol_name = meta.get("symbol_name")
+        budget_chars = self._compute_context_budget(
+            intent=intent,
+            file_name=file_name,
+            resolved_files=report.resolved_files,
+            question=question,
+        )
+        packed = pack_context(
+            search_results=search_results,
+            default_repository=repository_name,
+            path_normalizer=self._get_relative_path,
+            max_context_chars=budget_chars,
+            max_merged_chunk_chars=settings.RAG_MAX_MERGED_CHUNK_CHARS,
+            preamble_notes=preamble_notes,
+        )
 
-            header_lines = [
-                "===========================",
-                f"Context {i}",
-                "===========================",
-                "",
-                f"File: {relative_path}",
-                f"Language: {language}",
-            ]
-            if start_line and end_line:
-                header_lines.append(f"Lines: {start_line}-{end_line}")
-            if symbol_name:
-                header_lines.append(f"Symbol: {symbol_name}")
+        if packed.context_used == 0:
+            return {
+                "answer": (
+                    "I couldn't find relevant indexed code for this question. "
+                    "Please check that the repository has been indexed and "
+                    "that the relevant files are included."
+                ),
+                "context_used": 0,
+                "sources": [],
+            }
 
-            context_parts.append("\n".join(header_lines) + f"\n\n{doc}\n")
-
-        context = "\n".join(context_parts)
-
-        # Route to the correct prompt.
-        if (
-            (intent == "file" or (file_name and len(report.resolved_files) == 1))
-            and intent not in self.ANALYSIS_INTENTS
-        ):
-            prompt = self.prompt_service.build_file_prompt(
-                context=context,
-                question=question,
-            )
-
-        elif intent == "repository":
-            prompt = self.prompt_service.build_repository_prompt(
-                context=context,
-                question=question,
-            )
-
-        elif intent in self.ANALYSIS_INTENTS:
-            prompt = self.prompt_service.build_project_analysis_prompt(
-                context=context,
-                question=question,
-                intent=intent,
-            )
-
-        else:
-            prompt = self.prompt_service.build_code_prompt(
-                context=context,
-                question=question,
-            )
+        prompt = self._build_prompt(
+            intent=intent,
+            file_name=file_name,
+            resolved_files=report.resolved_files,
+            context=packed.formatted_context,
+            question=question,
+        )
 
         try:
             answer = self.llm_service.generate_answer(prompt)
@@ -472,31 +524,17 @@ class RAGService:
         except Exception as e:
             answer = f"LLM Error: {str(e)}"
 
-        sources = []
-        seen = set()
-
-        for meta in metadatas:
-            file_path = meta.get("file_path", "")
-            language = meta.get("language", "")
-            relative_path = self._get_relative_path(file_path)
-
-            if relative_path not in seen:
-                seen.add(relative_path)
-
-                sources.append({
-                    "file_path": relative_path,
-                    "language": language,
-                })
-
         print("=" * 60)
         print("RAG RESPONSE")
         print("Intent:", intent)
-        print("Context Chunks Used:", len(documents))
-        print("Source Files:", len(sources))
+        print("Raw Chunks Retrieved:", packed.raw_chunk_count)
+        print("Context Units Used:", packed.context_used)
+        print("Context Chars Used:", packed.used_chars, "/", packed.budget_chars)
+        print("Source Files:", len(packed.sources))
         print("=" * 60)
 
         return {
             "answer": answer,
-            "context_used": len(documents),
-            "sources": sources,
+            "context_used": packed.context_used,
+            "sources": packed.sources,
         }
