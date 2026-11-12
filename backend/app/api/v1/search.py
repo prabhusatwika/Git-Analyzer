@@ -5,8 +5,8 @@ from app.schemas.search import (
     SearchResponse,
     SearchResult,
 )
-from app.services.search.semantic_search_service import (
-    SemanticSearchService,
+from app.services.search.hybrid_search_service import (
+    HybridSearchService,
 )
 
 router = APIRouter(
@@ -14,7 +14,7 @@ router = APIRouter(
     tags=["Semantic Search"],
 )
 
-service = SemanticSearchService()
+service = HybridSearchService()
 
 
 @router.get("/")

@@ -1,0 +1,203 @@
+{
+  "dataset_name": "git-analyzer-phase2c3-retrieval-eval",
+  "version": "1.0",
+  "repository_id": "git-analyzer/self",
+  "description": "20 reproducible retrieval evaluation questions across exact symbol lookups, definitions, API endpoints, authentication, database models, configuration files, and multi-file architecture.",
+  "questions": [
+    {
+      "id": "q01",
+      "category": "exact_symbol",
+      "query": "Where is IndexingBatchError raised and what attributes does it store?",
+      "relevant_files": {
+        "backend/app/services/indexing/repository_indexing_service.py": 2
+      },
+      "expected_symbols": ["IndexingBatchError", "index_repository", "persist_chunks_in_batches"]
+    },
+    {
+      "id": "q02",
+      "category": "exact_symbol",
+      "query": "How does tokenize_code split camelCase and snake_case identifiers in BM25?",
+      "relevant_files": {
+        "backend/app/services/search/bm25_service.py": 2
+      },
+      "expected_symbols": ["tokenize_code", "_split_identifier_parts"]
+    },
+    {
+      "id": "q03",
+      "category": "exact_symbol",
+      "query": "How is _MODEL_CACHE guarded in LocalEmbeddingService?",
+      "relevant_files": {
+        "backend/app/services/embeddings/local_embedding_service.py": 2
+      },
+      "expected_symbols": ["LocalEmbeddingService", "_MODEL_CACHE", "_MODEL_LOCK", "_get_model"]
+    },
+    {
+      "id": "q04",
+      "category": "definition",
+      "query": "Show the implementation of fuse_rrf_candidates and how ranks are combined.",
+      "relevant_files": {
+        "backend/app/services/search/hybrid_search_service.py": 2
+      },
+      "expected_symbols": ["fuse_rrf_candidates", "HybridSearchResult"]
+    },
+    {
+      "id": "q05",
+      "category": "definition",
+      "query": "How does ChromaService.upsert_embeddings insert vectors in bounded batches?",
+      "relevant_files": {
+        "backend/app/services/vectorstore/chroma_service.py": 2
+      },
+      "expected_symbols": ["ChromaService", "upsert_embeddings"]
+    },
+    {
+      "id": "q06",
+      "category": "definition",
+      "query": "How are Python files parsed into functions and classes using ast in ChunkService or language_chunkers?",
+      "relevant_files": {
+        "backend/app/services/chunking/language_chunkers.py": 2,
+        "backend/app/services/chunking/chunk_service.py": 1
+      },
+      "expected_symbols": ["chunk_python_ast", "ChunkService"]
+    },
+    {
+      "id": "q07",
+      "category": "api_endpoint",
+      "query": "Which FastAPI endpoint clones and indexes a public GitHub repository?",
+      "relevant_files": {
+        "backend/app/api/v1/repositories.py": 2,
+        "backend/app/schemas/github_repository.py": 1
+      },
+      "expected_symbols": ["analyze_public_repository", "PublicRepositoryRequest"]
+    },
+    {
+      "id": "q08",
+      "category": "api_endpoint",
+      "query": "What cleanup happens when DELETE /api/v1/repositories/current is called?",
+      "relevant_files": {
+        "backend/app/api/v1/repositories.py": 2,
+        "backend/app/services/indexing/repository_indexing_service.py": 1
+      },
+      "expected_symbols": ["delete_current_repository", "delete_repository_bm25_index", "delete_repository_profile"]
+    },
+    {
+      "id": "q09",
+      "category": "api_endpoint",
+      "query": "How does POST /api/v1/chat invoke RAGService and construct ChatResponse?",
+      "relevant_files": {
+        "backend/app/api/v1/chat.py": 2,
+        "backend/app/schemas/chat.py": 1
+      },
+      "expected_symbols": ["chat", "ChatRequest", "ChatResponse"]
+    },
+    {
+      "id": "q10",
+      "category": "api_endpoint",
+      "query": "How does POST /api/v1/search execute hybrid search and map SearchResult distances?",
+      "relevant_files": {
+        "backend/app/api/v1/search.py": 2,
+        "backend/app/schemas/search.py": 1
+      },
+      "expected_symbols": ["semantic_search", "SearchRequest", "SearchResult", "SearchResponse"]
+    },
+    {
+      "id": "q11",
+      "category": "authentication",
+      "query": "How is NextAuth GitHub OAuth session protection configured for dashboard routes?",
+      "relevant_files": {
+        "frontend/src/auth/config.ts": 2,
+        "frontend/src/auth/providers.ts": 1,
+        "frontend/src/auth/callbacks.ts": 1
+      },
+      "expected_symbols": ["authConfig", "getAuthProviders", "jwtCallback", "sessionCallback"]
+    },
+    {
+      "id": "q12",
+      "category": "authentication",
+      "query": "How does frontend backendFetch attach X-GitHub headers and BACKEND_API_SECRET Authorization?",
+      "relevant_files": {
+        "frontend/src/lib/api/client.ts": 2,
+        "backend/app/core/config.py": 1
+      },
+      "expected_symbols": ["backendFetch", "getBackendConfig", "INTERNAL_API_SECRET"]
+    },
+    {
+      "id": "q13",
+      "category": "database",
+      "query": "How is the User SQLAlchemy table and its ConnectedRepository relationship modeled?",
+      "relevant_files": {
+        "backend/app/models/user.py": 2,
+        "backend/app/models/connected_repository.py": 1
+      },
+      "expected_symbols": ["User", "ConnectedRepository"]
+    },
+    {
+      "id": "q14",
+      "category": "database",
+      "query": "How is ConnectedRepository foreign key cascading and unique user_id configured?",
+      "relevant_files": {
+        "backend/app/models/connected_repository.py": 2
+      },
+      "expected_symbols": ["ConnectedRepository", "github_repo_id"]
+    },
+    {
+      "id": "q15",
+      "category": "database",
+      "query": "How does database.py configure SQLAlchemy engine, SessionLocal, get_db, and init_db?",
+      "relevant_files": {
+        "backend/app/core/database.py": 2
+      },
+      "expected_symbols": ["engine", "SessionLocal", "get_db", "init_db"]
+    },
+    {
+      "id": "q16",
+      "category": "config_filename",
+      "query": "What services, ports, and volumes are configured in docker-compose.yml?",
+      "relevant_files": {
+        "infrastructure/docker/docker-compose.yml": 2
+      },
+      "expected_symbols": []
+    },
+    {
+      "id": "q17",
+      "category": "config_filename",
+      "query": "What are the Ollama num_ctx, temperature, top_p, and hybrid search defaults in config.py?",
+      "relevant_files": {
+        "backend/app/core/config.py": 2,
+        "backend/app/services/llm/llm_service.py": 1
+      },
+      "expected_symbols": ["Settings", "OLLAMA_NUM_CTX", "OLLAMA_TEMPERATURE", "OLLAMA_TOP_P"]
+    },
+    {
+      "id": "q18",
+      "category": "config_filename",
+      "query": "Where are Ruff lint rules, line length, and pytest paths configured in pyproject.toml?",
+      "relevant_files": {
+        "backend/pyproject.toml": 2
+      },
+      "expected_symbols": []
+    },
+    {
+      "id": "q19",
+      "category": "multi_file_architecture",
+      "query": "How does repository isolation prevent same-named repos from different owners colliding across Chroma, BM25, and profiles?",
+      "relevant_files": {
+        "backend/app/services/search/hybrid_search_service.py": 2,
+        "backend/app/services/indexing/repo_profile_service.py": 2,
+        "backend/app/services/search/bm25_service.py": 1,
+        "backend/app/services/indexing/repository_indexing_service.py": 1
+      },
+      "expected_symbols": ["_resolve_repo_scopes", "_safe_slug_for_repo", "repository_id"]
+    },
+    {
+      "id": "q20",
+      "category": "multi_file_architecture",
+      "query": "How are secrets, binaries, ignored directories, and size budgets excluded before chunking and RAG retrieval?",
+      "relevant_files": {
+        "backend/app/services/parser/file_parser.py": 2,
+        "backend/app/services/chunking/chunk_service.py": 1,
+        "backend/app/services/rag/rag_service.py": 1
+      },
+      "expected_symbols": ["FileParser", "ChunkService", "RAGService"]
+    }
+  ]
+}

@@ -12,7 +12,6 @@ from app.api.v1 import (
 )
 from app.api.v1.connected_repositories import router as connected_repositories_router
 from app.api.v1.repositories import router as repositories_router
-from app.api.v1.search import router as search_router
 
 api_router = APIRouter()
 api_router.include_router(connected_repositories_router)
@@ -33,8 +32,6 @@ api_router.include_router(parser.router)
 api_router.include_router(chunking.router)
 
 api_router.include_router(embedding.router)
-
-api_router.include_router(search_router)
 
 
 @api_router.get("/")

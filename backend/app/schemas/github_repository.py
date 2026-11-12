@@ -29,3 +29,4 @@ class RepositoryResponse(BaseModel):
     visibility: str
     clone_url: HttpUrl
     html_url: HttpUrl
+    updated_at: str | None = None

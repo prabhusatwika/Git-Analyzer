@@ -65,4 +65,5 @@ class GitHubService:
             visibility=data["visibility"],
             clone_url=data["clone_url"],
             html_url=data["html_url"],
+            updated_at=data.get("updated_at"),
         )

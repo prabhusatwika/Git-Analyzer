@@ -21,6 +21,7 @@ class CurrentRepositoryService:
             "default_branch": repository.default_branch,
             "visibility": repository.visibility,
             "html_url": str(repository.html_url),
+            "updated_at": getattr(repository, "updated_at", None),
         }
 
         with open(self.FILE, "w", encoding="utf-8") as f:
