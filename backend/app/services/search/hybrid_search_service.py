@@ -9,6 +9,7 @@ from unittest.mock import NonCallableMock
 from app.core.config import settings
 from app.services.rag.file_detector import normalize_repo_path
 from app.services.search.bm25_service import BM25IndexService, BM25SearchHit
+from app.services.search.query_expansion import has_exact_symbol_or_file_reference
 from app.services.search.reranker_service import (
     LocalRerankerService,
     validate_reranker_int_bound,
@@ -49,6 +50,14 @@ def _validate_rrf_k(rrf_k: int) -> int:
     if isinstance(rrf_k, bool) or not isinstance(rrf_k, int) or rrf_k < 1:
         raise ValueError(f"rrf_k must be a positive integer (>= 1), got {rrf_k!r}.")
     return int(rrf_k)
+
+
+def _validate_max_chunks_per_file(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(
+            f"max_chunks_per_file must be a positive integer (>= 1), got {value!r}."
+        )
+    return int(value)
 
 
 @dataclass(frozen=True)
@@ -410,6 +419,52 @@ def fuse_rrf_candidates(
     ]
 
 
+def apply_per_file_diversity_cap(
+    candidates: Sequence[HybridSearchResult],
+    *,
+    max_chunks_per_file: int | None = 2,
+    top_k: int,
+) -> list[HybridSearchResult]:
+    """
+    Apply a deterministic, order-preserving soft per-file chunk cap.
+
+    Pass 1 retains up to `max_chunks_per_file` highest-ranked chunks per file,
+    routing excess chunks to `overflow`. Pass 2 backfills remaining slots up
+    to `top_k` from `overflow` in exact original rank order. Original scores,
+    ranks, and chunk metadata remain completely unmutated.
+    """
+    if top_k < 1 or not candidates:
+        return []
+    if max_chunks_per_file is None:
+        return list(candidates[:top_k])
+
+    cap = _validate_max_chunks_per_file(max_chunks_per_file)
+    selected: list[HybridSearchResult] = []
+    overflow: list[HybridSearchResult] = []
+    per_file_counts: dict[tuple[str, str], int] = {}
+
+    for item in candidates:
+        meta = item.metadata or {}
+        repo_scope = str(meta.get("repository_id") or meta.get("repository") or "").lower()
+        norm_fp = normalize_repo_path(str(meta.get("file_path") or "")).lower()
+        file_key = (repo_scope, norm_fp) if norm_fp else (repo_scope, f"__chunk__:{item.chunk_id}")
+
+        seen_count = per_file_counts.get(file_key, 0)
+        if seen_count < cap:
+            per_file_counts[file_key] = seen_count + 1
+            selected.append(item)
+            if len(selected) >= top_k:
+                return selected
+        else:
+            overflow.append(item)
+
+    if len(selected) < top_k and overflow:
+        needed = top_k - len(selected)
+        selected.extend(overflow[:needed])
+
+    return selected
+
+
 class HybridSearchService:
     """
     Combines dense ChromaDB vector search with persistent code-aware BM25 search,
@@ -432,6 +487,8 @@ class HybridSearchService:
         rrf_k: int | None = None,
         reranker_enabled: bool | None = None,
         reranker_candidate_count: int | None = None,
+        bm25_query_expansion_enabled: bool | None = None,
+        max_chunks_per_file: int | None = None,
     ) -> None:
         self.semantic_search = semantic_search or SemanticSearchService()
         self.bm25_service = bm25_service or BM25IndexService()
@@ -453,6 +510,11 @@ class HybridSearchService:
             settings.RERANKER_CANDIDATE_COUNT
             if reranker_candidate_count is None
             else reranker_candidate_count
+        )
+        resolved_max_chunks_per_file = (
+            settings.HYBRID_MAX_CHUNKS_PER_FILE
+            if max_chunks_per_file is None
+            else max_chunks_per_file
         )
 
         if resolved_bm25_k < 1 or resolved_dense_k < 1 or resolved_hybrid_k < 1:
@@ -476,6 +538,12 @@ class HybridSearchService:
             minimum=1,
             maximum=500,
         )
+        self.bm25_query_expansion_enabled = (
+            None
+            if bm25_query_expansion_enabled is None
+            else bool(bm25_query_expansion_enabled)
+        )
+        self.max_chunks_per_file = _validate_max_chunks_per_file(resolved_max_chunks_per_file)
 
     @property
     def chroma(self):
@@ -564,6 +632,9 @@ class HybridSearchService:
         rrf_k: int | None = None,
         reranker_enabled: bool | None = None,
         reranker_candidate_count: int | None = None,
+        bm25_query_expansion_enabled: bool | None = None,
+        apply_file_diversity: bool = False,
+        max_chunks_per_file: int | None = None,
     ) -> list[HybridSearchResult]:
         if not query or not query.strip():
             return []
@@ -585,6 +656,14 @@ class HybridSearchService:
                 minimum=1,
                 maximum=500,
             )
+        )
+        effective_max_chunks_per_file = _validate_max_chunks_per_file(
+            self.max_chunks_per_file if max_chunks_per_file is None else max_chunks_per_file
+        )
+        effective_apply_diversity = (
+            bool(apply_file_diversity)
+            and not effective_reranker_enabled
+            and has_exact_symbol_or_file_reference(query) is None
         )
 
         fusion_top_k = (
@@ -631,10 +710,39 @@ class HybridSearchService:
                 if SemanticSearchService.normalize_repository_name(inferred_id) == bm25_repo_id:
                     bm25_repo_id = inferred_id
 
-        bm25_hits = self.bm25_service.search(
-            repository_id=bm25_repo_id,
-            query=query,
-            top_k=effective_bm25_k,
+        bm25_kwargs: dict[str, Any] = {
+            "repository_id": bm25_repo_id,
+            "query": query,
+            "top_k": effective_bm25_k,
+        }
+        effective_bm25_expansion = (
+            self.bm25_query_expansion_enabled
+            if bm25_query_expansion_enabled is None
+            else bool(bm25_query_expansion_enabled)
+        )
+        if effective_bm25_expansion is not None:
+            try:
+                sig = inspect.signature(self.bm25_service.search)
+                accepts_expansion = (
+                    "query_expansion_enabled" in sig.parameters
+                    or any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD
+                        for p in sig.parameters.values()
+                    )
+                )
+                if accepts_expansion:
+                    bm25_kwargs["query_expansion_enabled"] = effective_bm25_expansion
+            except (TypeError, ValueError):
+                bm25_kwargs["query_expansion_enabled"] = effective_bm25_expansion
+
+        bm25_hits = self.bm25_service.search(**bm25_kwargs)
+
+        # Expand the fused candidate pool ONLY when opt-in diversity is active;
+        # otherwise keep exact baseline fusion_top_k unchanged.
+        fusion_output_top_k = (
+            max(fusion_top_k, len(dense_hits) + len(bm25_hits))
+            if effective_apply_diversity
+            else fusion_top_k
         )
 
         if effective_method == "rrf":
@@ -642,7 +750,7 @@ class HybridSearchService:
                 dense_hits=dense_hits,
                 bm25_hits=bm25_hits,
                 rrf_k=effective_rrf_k,
-                top_k=fusion_top_k,
+                top_k=fusion_output_top_k,
             )
         else:
             fused = fuse_weighted_candidates(
@@ -650,7 +758,7 @@ class HybridSearchService:
                 bm25_hits=bm25_hits,
                 dense_weight=self.dense_weight,
                 bm25_weight=self.bm25_weight,
-                top_k=fusion_top_k,
+                top_k=fusion_output_top_k,
             )
 
         if effective_reranker_enabled and fused:
@@ -661,6 +769,13 @@ class HybridSearchService:
             )
             return reranker.rerank(query, fused, top_k=effective_top_k)
 
+        if effective_apply_diversity:
+            return apply_per_file_diversity_cap(
+                fused,
+                max_chunks_per_file=effective_max_chunks_per_file,
+                top_k=effective_top_k,
+            )
+
         return fused[:effective_top_k]
 
     def search(
@@ -670,6 +785,8 @@ class HybridSearchService:
         n_results: int | None = None,
         *,
         repository_id: str | None = None,
+        apply_file_diversity: bool = False,
+        max_chunks_per_file: int | None = None,
     ) -> dict[str, Any]:
         """
         Execute hybrid search and return the Chroma-compatible dictionary format
@@ -680,6 +797,8 @@ class HybridSearchService:
             query=query,
             top_k=n_results,
             repository_id=repository_id,
+            apply_file_diversity=apply_file_diversity,
+            max_chunks_per_file=max_chunks_per_file,
         )
         payload: dict[str, Any] = {
             "ids": [[item.chunk_id for item in results]],

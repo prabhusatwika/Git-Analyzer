@@ -1,0 +1,288 @@
+{
+  "dataset_name": "git-analyzer-phase2c4_3-stage1-ab-eval",
+  "version": "1.0",
+  "repository_id": "git-analyzer/self",
+  "description": "28-query A/B evaluation dataset comparing BM25_QUERY_EXPANSION_ENABLED=False vs True on the clean git-analyzer snapshot: 18 natural-language queries across 7 domains plus 10 exact-symbol and targeted-file regression controls.",
+  "questions": [
+    {
+      "id": "nl01",
+      "group": "natural_language",
+      "domain": "authentication",
+      "query": "Where is authentication implemented?",
+      "relevant_files": {
+        "frontend/src/auth/config.ts": 2,
+        "frontend/src/auth/providers.ts": 1,
+        "frontend/src/auth/callbacks.ts": 1,
+        "frontend/src/lib/auth/session.ts": 1,
+        "frontend/src/lib/auth/actions.ts": 1,
+        "backend/app/api/v1/auth.py": 1
+      }
+    },
+    {
+      "id": "nl02",
+      "group": "natural_language",
+      "domain": "authentication",
+      "query": "How are protected dashboard routes restricted to signed-in users?",
+      "relevant_files": {
+        "frontend/src/middleware.ts": 2,
+        "frontend/src/auth/config.ts": 2,
+        "frontend/src/lib/auth/session.ts": 1
+      }
+    },
+    {
+      "id": "nl03",
+      "group": "natural_language",
+      "domain": "authentication",
+      "query": "How are authentication tokens and session callbacks verified between client and backend?",
+      "relevant_files": {
+        "frontend/src/auth/callbacks.ts": 2,
+        "frontend/src/lib/api/client.ts": 2,
+        "frontend/src/auth/config.ts": 1
+      }
+    },
+    {
+      "id": "nl04",
+      "group": "natural_language",
+      "domain": "database",
+      "query": "Where is the database connection configured?",
+      "relevant_files": {
+        "backend/app/core/database.py": 2,
+        "backend/app/core/config.py": 1
+      }
+    },
+    {
+      "id": "nl05",
+      "group": "natural_language",
+      "domain": "database",
+      "query": "How are connected repositories and user accounts persisted in the database models?",
+      "relevant_files": {
+        "backend/app/models/connected_repository.py": 2,
+        "backend/app/models/user.py": 2,
+        "backend/app/models/repository.py": 1
+      }
+    },
+    {
+      "id": "nl06",
+      "group": "natural_language",
+      "domain": "database",
+      "query": "How does the backend create and yield database sessions for incoming API requests?",
+      "relevant_files": {
+        "backend/app/core/database.py": 2,
+        "backend/app/api/v1/connected_repositories.py": 1
+      }
+    },
+    {
+      "id": "nl07",
+      "group": "natural_language",
+      "domain": "ui_components",
+      "query": "Which component renders the repository chat interface?",
+      "relevant_files": {
+        "frontend/src/components/dashboard/ai-chat-section.tsx": 2,
+        "frontend/src/app/dashboard/ai-chat/page.tsx": 1
+      }
+    },
+    {
+      "id": "nl08",
+      "group": "natural_language",
+      "domain": "ui_components",
+      "query": "Which UI component displays the dialog to connect a new repository?",
+      "relevant_files": {
+        "frontend/src/components/dashboard/connect-repo-dialog.tsx": 2,
+        "frontend/src/components/dashboard/connect-repo-button.tsx": 1
+      }
+    },
+    {
+      "id": "nl09",
+      "group": "natural_language",
+      "domain": "ui_components",
+      "query": "How are the dashboard navigation bar and sidebar rendered?",
+      "relevant_files": {
+        "frontend/src/components/dashboard/dashboard-shell.tsx": 2,
+        "frontend/src/components/dashboard/dashboard-top-nav.tsx": 2,
+        "frontend/src/components/dashboard/dashboard-sidebar.tsx": 2
+      }
+    },
+    {
+      "id": "nl10",
+      "group": "natural_language",
+      "domain": "api_endpoints",
+      "query": "Which backend endpoint handles cloning and indexing a public repository?",
+      "relevant_files": {
+        "backend/app/api/v1/repositories.py": 2,
+        "backend/app/schemas/github_repository.py": 1
+      }
+    },
+    {
+      "id": "nl11",
+      "group": "natural_language",
+      "domain": "api_endpoints",
+      "query": "Where are the API routes registered and exposed under the versioned prefix?",
+      "relevant_files": {
+        "backend/app/api/v1/router.py": 2,
+        "backend/app/main.py": 1
+      }
+    },
+    {
+      "id": "nl12",
+      "group": "natural_language",
+      "domain": "api_endpoints",
+      "query": "Which endpoint answers chat questions about a repository using retrieval?",
+      "relevant_files": {
+        "backend/app/api/v1/chat.py": 2,
+        "backend/app/schemas/chat.py": 1,
+        "backend/app/services/rag/rag_service.py": 1
+      }
+    },
+    {
+      "id": "nl13",
+      "group": "natural_language",
+      "domain": "environment_config",
+      "query": "Where are server authentication environment variables validated at runtime?",
+      "relevant_files": {
+        "frontend/src/lib/env.server.ts": 2,
+        "frontend/src/lib/env.ts": 1
+      }
+    },
+    {
+      "id": "nl14",
+      "group": "natural_language",
+      "domain": "environment_config",
+      "query": "Where are embedding batch size, hybrid weights, and language model parameters configured?",
+      "relevant_files": {
+        "backend/app/core/config.py": 2
+      }
+    },
+    {
+      "id": "nl15",
+      "group": "natural_language",
+      "domain": "indexing_parsing",
+      "query": "How are repository files filtered to skip binaries, secrets, and ignored directories before indexing?",
+      "relevant_files": {
+        "backend/app/services/parser/file_parser.py": 2,
+        "backend/app/services/chunking/chunk_service.py": 1
+      }
+    },
+    {
+      "id": "nl16",
+      "group": "natural_language",
+      "domain": "indexing_parsing",
+      "query": "How does the indexing pipeline split source files into overlapping chunks and store vectors and keyword indexes?",
+      "relevant_files": {
+        "backend/app/services/indexing/repository_indexing_service.py": 2,
+        "backend/app/services/chunking/chunk_service.py": 2,
+        "backend/app/services/chunking/language_chunkers.py": 1
+      }
+    },
+    {
+      "id": "nl17",
+      "group": "natural_language",
+      "domain": "error_handling",
+      "query": "Where are custom repository and analysis exception classes defined in the backend?",
+      "relevant_files": {
+        "backend/app/core/exceptions.py": 2
+      }
+    },
+    {
+      "id": "nl18",
+      "group": "natural_language",
+      "domain": "error_handling",
+      "query": "Which files handle error handling when repository cloning, parsing, or batch indexing fails?",
+      "relevant_files": {
+        "backend/app/services/indexing/repository_indexing_service.py": 2,
+        "backend/app/api/v1/repositories.py": 1,
+        "backend/app/services/repository/clone_service.py": 1
+      }
+    },
+    {
+      "id": "ctrl_sym01",
+      "group": "exact_symbol",
+      "domain": "symbol_control",
+      "query": "Show me the implementation of generate_query_embedding.",
+      "relevant_files": {
+        "backend/app/services/embeddings/local_embedding_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_sym02",
+      "group": "exact_symbol",
+      "domain": "symbol_control",
+      "query": "Where is IndexingBatchError raised and what attributes does it store?",
+      "relevant_files": {
+        "backend/app/services/indexing/repository_indexing_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_sym03",
+      "group": "exact_symbol",
+      "domain": "symbol_control",
+      "query": "How does tokenize_code split camelCase and snake_case identifiers in BM25?",
+      "relevant_files": {
+        "backend/app/services/search/bm25_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_sym04",
+      "group": "exact_symbol",
+      "domain": "symbol_control",
+      "query": "Show the implementation of fuse_rrf_candidates and how ranks are combined.",
+      "relevant_files": {
+        "backend/app/services/search/hybrid_search_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_sym05",
+      "group": "exact_symbol",
+      "domain": "symbol_control",
+      "query": "How does ChromaService.upsert_embeddings insert vectors in bounded batches?",
+      "relevant_files": {
+        "backend/app/services/vectorstore/chroma_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_file01",
+      "group": "targeted_file",
+      "domain": "file_control",
+      "query": "Explain how SQLAlchemy sessions are managed in database.py.",
+      "relevant_files": {
+        "backend/app/core/database.py": 2
+      }
+    },
+    {
+      "id": "ctrl_file02",
+      "group": "targeted_file",
+      "domain": "file_control",
+      "query": "What handlers are exported by frontend/src/app/api/auth/[...nextauth]/route.ts?",
+      "relevant_files": {
+        "frontend/src/app/api/auth/[...nextauth]/route.ts": 2
+      }
+    },
+    {
+      "id": "ctrl_file03",
+      "group": "targeted_file",
+      "domain": "file_control",
+      "query": "Compare how api/v1/chat.py and rag_service.py handle chat requests and source citations.",
+      "relevant_files": {
+        "backend/app/api/v1/chat.py": 2,
+        "backend/app/services/rag/rag_service.py": 2
+      }
+    },
+    {
+      "id": "ctrl_file04",
+      "group": "targeted_file",
+      "domain": "file_control",
+      "query": "What Ruff rules and pytest options are configured in pyproject.toml?",
+      "relevant_files": {
+        "backend/pyproject.toml": 2
+      }
+    },
+    {
+      "id": "ctrl_file05",
+      "group": "targeted_file",
+      "domain": "file_control",
+      "query": "Which Python packages are listed in requirements.txt?",
+      "relevant_files": {
+        "backend/requirements.txt": 2
+      }
+    }
+  ]
+}

@@ -54,13 +54,20 @@ _FILE_WITH_EXT_RE = re.compile(
     re.IGNORECASE,
 )
 _PASCAL_OR_CAMEL_RE = re.compile(r"^(?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*$|^[a-z]+[A-Z][A-Za-z0-9]*$")
-_FILE_CONTEXT_FRAMED_RE = re.compile(
+_EXPLICIT_NAMED_FILE_RE = re.compile(
     r"(?:"
     r"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
-    r"(?:named\s+|called\s+)?`?([A-Za-z0-9_\-./\\\[\]]+)`?"
+    r"(?:named|called)\s+[`\"']?([A-Za-z0-9_\-./\\\[\]]+)[`\"']?(?=\s|$|[.,;:?!)\]])"
     r"|"
-    r"`?([A-Za-z0-9_\-./\\\[\]]+)`?\s+(?:file|module|script|stylesheet)"
+    r"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
+    r"[`\"']([A-Za-z0-9_\-./\\\[\]]+)[`\"']"
+    r"|"
+    r"[`\"']([A-Za-z0-9_\-./\\\[\]]+)[`\"']\s+(?:file|module|script|stylesheet)\b"
     r")",
+    re.IGNORECASE,
+)
+_UNQUOTED_PRECEDING_FILE_RE = re.compile(
+    r"\b([A-Za-z0-9_\-./\\\[\]]+)\s+(?:file|module|script|stylesheet)\b",
     re.IGNORECASE,
 )
 _BACKTICKED_TOKEN_RE = re.compile(r"`([A-Za-z0-9_\-./\\\[\]]+)`(?!\s*\()")
@@ -72,53 +79,237 @@ _SYMBOL_IDENT_RE = re.compile(
     r"`([A-Za-z_][A-Za-z0-9_]*)`|\b([a-z]+(?:_[a-z0-9]+)+)\b|\b((?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*)\b"
 )
 
-_COMMON_STOP_STEMS = frozenset(
+_NON_DEFINITE_DETERMINERS = frozenset(
     {
         "a",
+        "all",
+        "an",
+        "another",
+        "any",
+        "both",
+        "different",
+        "each",
+        "either",
+        "every",
+        "many",
+        "multi",
+        "multiple",
+        "neither",
+        "no",
+        "one",
+        "other",
+        "per",
+        "several",
+        "some",
+        "such",
+        "various",
+        "what",
+        "which",
+        "whose",
+    }
+)
+
+_FILE_COMPOUND_SUFFIX_WORDS = frozenset(
+    {
+        "chunk",
+        "chunking",
+        "chunks",
+        "convention",
+        "conventions",
+        "count",
+        "counts",
+        "descriptor",
+        "descriptors",
+        "discovery",
+        "download",
+        "downloads",
+        "encoding",
+        "extension",
+        "extensions",
+        "filter",
+        "filtering",
+        "filters",
+        "format",
+        "formats",
+        "handler",
+        "handlers",
+        "handling",
+        "hierarchy",
+        "indexing",
+        "layout",
+        "list",
+        "lists",
+        "loader",
+        "loading",
+        "locking",
+        "merging",
+        "name",
+        "names",
+        "operation",
+        "operations",
+        "organization",
+        "parser",
+        "parsing",
+        "path",
+        "paths",
+        "pattern",
+        "patterns",
+        "pooling",
+        "selection",
+        "size",
+        "sizes",
+        "structure",
+        "structures",
+        "system",
+        "systems",
+        "tree",
+        "trees",
+        "type",
+        "types",
+        "upload",
+        "uploads",
+    }
+)
+
+# Ordinary conceptual/architectural nouns that must not trigger extensionless
+# file detection unless explicitly referenced via path, extension, or quotes/named.
+_UNQUOTED_CONCEPTUAL_STEMS = frozenset(
+    {
+        "a",
+        "all",
         "an",
         "and",
+        "another",
+        "any",
         "api",
         "app",
         "architecture",
+        "auth",
+        "authentication",
+        "authorization",
         "backend",
+        "binary",
+        "both",
+        "chat",
+        "client",
         "code",
+        "component",
+        "components",
+        "config",
+        "configuration",
+        "controller",
+        "controllers",
+        "css",
+        "current",
         "data",
         "default",
+        "docker",
+        "each",
+        "empty",
+        "env",
         "error",
         "errors",
+        "every",
+        "existing",
         "file",
         "files",
         "flow",
         "frontend",
         "function",
+        "handler",
+        "handlers",
+        "helper",
+        "helpers",
+        "hook",
+        "hooks",
+        "html",
         "in",
         "index",
+        "invalid",
         "is",
+        "javascript",
+        "json",
+        "large",
+        "layout",
+        "layouts",
+        "local",
+        "lock",
+        "log",
         "main",
+        "markdown",
+        "middleware",
+        "migration",
+        "migrations",
+        "missing",
         "model",
+        "models",
         "module",
+        "modules",
+        "multi",
+        "new",
+        "nextjs",
         "of",
+        "old",
         "or",
+        "other",
         "page",
+        "pages",
         "project",
+        "provider",
+        "providers",
+        "python",
+        "react",
+        "remote",
+        "repositories",
         "repository",
+        "root",
         "route",
+        "router",
+        "routes",
+        "same",
+        "schema",
+        "schemas",
         "script",
+        "scripts",
+        "scss",
         "search",
+        "server",
         "service",
         "services",
+        "session",
+        "sessions",
+        "single",
+        "small",
+        "some",
+        "source",
+        "sql",
         "src",
+        "static",
+        "storage",
+        "store",
+        "target",
         "test",
+        "tests",
+        "text",
         "the",
         "this",
         "to",
+        "toml",
         "type",
         "types",
+        "typescript",
         "user",
+        "users",
         "utils",
+        "valid",
         "with",
+        "worker",
+        "workers",
+        "yaml",
     }
 )
+
+_COMMON_STOP_STEMS = _UNQUOTED_CONCEPTUAL_STEMS | frozenset({"database"})
 
 
 def normalize_repo_path(path: str) -> str:
@@ -310,11 +501,39 @@ class FileDetector:
                 if not stripped.startswith("/api/"):
                     _try_add(stripped, strict_stem=False)
 
-        # 2. Explicitly file-framed mentions (`the database file`, `file config`)
-        for match in _FILE_CONTEXT_FRAMED_RE.finditer(question):
-            tok = match.group(1) or match.group(2)
+        # 2a. Explicitly named or quoted file references (`file named foo`, `` `repo` file``)
+        for match in _EXPLICIT_NAMED_FILE_RE.finditer(question):
+            tok = match.group(1) or match.group(2) or match.group(3)
             if tok:
                 _try_add(tok, strict_stem=False)
+
+        # 2b. Unquoted singular `<stem> file/module/script/stylesheet` mentions,
+        # guarded against plural phrases (`repository files`), conceptual terms
+        # (`repository`, `component`, `service`), non-definite determiners (`which`, `a`),
+        # and compound file-property phrases (`database file format`).
+        for match in _UNQUOTED_PRECEDING_FILE_RE.finditer(question):
+            tok = match.group(1)
+            if not tok:
+                continue
+            prefix = question[: match.start(1)]
+            if prefix.endswith(("`", '"', "'")):
+                continue
+            prev_match = re.search(r"([A-Za-z0-9_'-]+)\s*$", prefix)
+            prev_word = prev_match.group(1).lower() if prev_match else ""
+            if prev_word in _NON_DEFINITE_DETERMINERS:
+                continue
+
+            suffix = question[match.end() :]
+            next_match = re.match(r"^\s*([A-Za-z0-9_'-]+)", suffix)
+            next_word = next_match.group(1).lower() if next_match else ""
+            if next_word in _FILE_COMPOUND_SUFFIX_WORDS:
+                continue
+
+            norm_tok = normalize_repo_path(tok).lower()
+            if "/" not in norm_tok and norm_tok in _UNQUOTED_CONCEPTUAL_STEMS:
+                continue
+
+            _try_add(tok, strict_stem=False)
 
         # 3. Backticked non-call identifiers matching an unambiguous file stem (`README`, `db`)
         for match in _BACKTICKED_TOKEN_RE.finditer(question):

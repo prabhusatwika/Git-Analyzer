@@ -1,0 +1,4193 @@
+{
+  "status": "COMPLETED",
+  "dataset": "git-analyzer-phase2c4_3-stage1-ab-eval",
+  "config_baseline": {
+    "embedding_model": "BAAI/bge-small-en-v1.5",
+    "bge_query_prefix_enabled": true,
+    "fusion_method": "rrf",
+    "rrf_k": 60,
+    "bm25_top_k": 20,
+    "dense_top_k": 20,
+    "hybrid_top_k": 12,
+    "reranker_enabled": false,
+    "default_bm25_query_expansion_enabled": false
+  },
+  "indexing": {
+    "discovered_files": 154,
+    "total_chunks": 1228,
+    "stored": 1228,
+    "batches": 5,
+    "bm25_indexed": 1228
+  },
+  "reproducibility_verified": true,
+  "run_a_disabled": {
+    "summary": {
+      "label": "A_baseline_expansion_disabled",
+      "bm25_query_expansion_enabled": false,
+      "all_queries": {
+        "question_count": 28,
+        "precision_at_5": 0.2786,
+        "chunk_precision_at_5": 0.2786,
+        "recall_at_5": 0.7619,
+        "recall_at_12": 0.8452,
+        "mrr": 0.7798,
+        "ndcg_at_10": 0.7514,
+        "latency_mean_ms": 44.95,
+        "latency_p50_ms": 48.31,
+        "latency_p95_ms": 70.87
+      },
+      "natural_language": {
+        "question_count": 18,
+        "precision_at_5": 0.3111,
+        "chunk_precision_at_5": 0.3111,
+        "recall_at_5": 0.6296,
+        "recall_at_12": 0.7593,
+        "mrr": 0.6852,
+        "ndcg_at_10": 0.6339,
+        "latency_mean_ms": 50.33,
+        "latency_p50_ms": 50.66,
+        "latency_p95_ms": 71.42
+      },
+      "regression_controls": {
+        "question_count": 10,
+        "precision_at_5": 0.22,
+        "chunk_precision_at_5": 0.22,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.95,
+        "ndcg_at_10": 0.9631,
+        "latency_mean_ms": 35.27,
+        "latency_p50_ms": 35.47,
+        "latency_p95_ms": 50.49
+      },
+      "exact_symbol": {
+        "question_count": 5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.9,
+        "ndcg_at_10": 0.9262,
+        "latency_mean_ms": 47.48,
+        "latency_p50_ms": 48.23,
+        "latency_p95_ms": 51.39
+      },
+      "targeted_file": {
+        "question_count": 5,
+        "precision_at_5": 0.24,
+        "chunk_precision_at_5": 0.24,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0,
+        "latency_mean_ms": 23.06,
+        "latency_p50_ms": 23.59,
+        "latency_p95_ms": 28.05
+      },
+      "nl_by_domain": {
+        "api_endpoints": {
+          "question_count": 3,
+          "precision_at_5": 0.3333,
+          "chunk_precision_at_5": 0.3333,
+          "recall_at_5": 0.7222,
+          "recall_at_12": 0.8333,
+          "mrr": 0.5833,
+          "ndcg_at_10": 0.5858,
+          "latency_mean_ms": 62.63,
+          "latency_p50_ms": 59.25,
+          "latency_p95_ms": 70.01
+        },
+        "authentication": {
+          "question_count": 3,
+          "precision_at_5": 0.4667,
+          "chunk_precision_at_5": 0.4667,
+          "recall_at_5": 0.6111,
+          "recall_at_12": 0.7222,
+          "mrr": 0.7778,
+          "ndcg_at_10": 0.5533,
+          "latency_mean_ms": 44.62,
+          "latency_p50_ms": 39.17,
+          "latency_p95_ms": 58.91
+        },
+        "database": {
+          "question_count": 3,
+          "precision_at_5": 0.2667,
+          "chunk_precision_at_5": 0.2667,
+          "recall_at_5": 0.6111,
+          "recall_at_12": 0.7222,
+          "mrr": 0.6111,
+          "ndcg_at_10": 0.6496,
+          "latency_mean_ms": 50.06,
+          "latency_p50_ms": 40.16,
+          "latency_p95_ms": 69.38
+        },
+        "environment_config": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.5,
+          "recall_at_12": 1.0,
+          "mrr": 0.5834,
+          "ndcg_at_10": 0.6781,
+          "latency_mean_ms": 58.36,
+          "latency_p50_ms": 58.36,
+          "latency_p95_ms": 67.27
+        },
+        "error_handling": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.6666,
+          "recall_at_12": 0.6666,
+          "mrr": 1.0,
+          "ndcg_at_10": 0.8631,
+          "latency_mean_ms": 61.09,
+          "latency_p50_ms": 61.09,
+          "latency_p95_ms": 69.32
+        },
+        "indexing_parsing": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.3333,
+          "recall_at_12": 0.5,
+          "mrr": 0.5,
+          "ndcg_at_10": 0.4309,
+          "latency_mean_ms": 29.62,
+          "latency_p50_ms": 29.62,
+          "latency_p95_ms": 48.12
+        },
+        "ui_components": {
+          "question_count": 3,
+          "precision_at_5": 0.4,
+          "chunk_precision_at_5": 0.4,
+          "recall_at_5": 0.8333,
+          "recall_at_12": 0.8333,
+          "mrr": 0.75,
+          "ndcg_at_10": 0.6998,
+          "latency_mean_ms": 45.31,
+          "latency_p50_ms": 48.39,
+          "latency_p95_ms": 50.87
+        }
+      },
+      "peak_rss_mb": 1299.79,
+      "all_dense_queries_unmodified": true,
+      "all_llm_prompts_unmodified": true
+    },
+    "per_query": [
+      {
+        "id": "nl01",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "Where is authentication implemented?",
+        "latency_ms": 33.59,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 5,
+        "relevant_file_ranks": {
+          "frontend/src/auth/config.ts": 7,
+          "frontend/src/auth/providers.ts": null,
+          "frontend/src/auth/callbacks.ts": 8,
+          "frontend/src/lib/auth/session.ts": 2,
+          "frontend/src/lib/auth/actions.ts": 4,
+          "backend/app/api/v1/auth.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/repository/repository_service.py",
+          "frontend/src/lib/auth/actions.ts",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/repository/repository_service.py",
+          "frontend/src/lib/auth/actions.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/auth/index.ts",
+          "infrastructure/kubernetes/README.md"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/repository/repository_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/api/v1/auth.py",
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "bm25_mrr": 0.3333,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/repository/repository_service.py",
+          "frontend/src/lib/auth/actions.ts",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.6,
+        "chunk_precision_at_5": 0.6,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.8333,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.6366
+      },
+      {
+        "id": "nl02",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "How are protected dashboard routes restricted to signed-in users?",
+        "latency_ms": 39.17,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/middleware.ts": null,
+          "frontend/src/auth/config.ts": 3,
+          "frontend/src/lib/auth/session.ts": 5
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/app/dashboard/layout.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "backend/app/api/v1/__init__.py",
+          "frontend/src/components/marketing/features.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "backend/app/api/v1/__init__.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 0.3333,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 0.6667,
+        "mrr": 0.3333,
+        "ndcg_at_10": 0.3499
+      },
+      {
+        "id": "nl03",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "How are authentication tokens and session callbacks verified between client and backend?",
+        "latency_ms": 61.1,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/auth/callbacks.ts": 1,
+          "frontend/src/lib/api/client.ts": null,
+          "frontend/src/auth/config.ts": 2
+        },
+        "top5_unique_files": [
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/auth/config.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/dashboard/data.ts",
+          "backend/app/services/rag/prompt_service.py"
+        ],
+        "top12_unique_files": [
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/auth/config.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/dashboard/data.ts",
+          "backend/app/services/rag/prompt_service.py",
+          "frontend/src/auth/types.ts",
+          "frontend/src/lib/auth/index.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/auth/callbacks.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/auth/config.ts"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/auth/config.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/dashboard/data.ts",
+          "backend/app/services/rag/prompt_service.py"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 0.6667,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.6733
+      },
+      {
+        "id": "nl04",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "Where is the database connection configured?",
+        "latency_ms": 37.4,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 2,
+          "backend/app/core/config.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/core/database.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/repository.py",
+          "frontend/src/lib/dashboard/types.ts"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/core/database.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/repository.py",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/lib/api/types.ts",
+          "backend/app/services/repository_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/lib/api/types.ts",
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/app/login/page.tsx"
+        ],
+        "bm25_mrr": 0.1667,
+        "bm25_recall_at_5": 0.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/core/database.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/repository.py",
+          "frontend/src/lib/dashboard/types.ts"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 0.5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.5213
+      },
+      {
+        "id": "nl05",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "How are connected repositories and user accounts persisted in the database models?",
+        "latency_ms": 40.16,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/models/connected_repository.py": 7,
+          "backend/app/models/user.py": 3,
+          "backend/app/models/repository.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "frontend/src/components/dashboard/connected-repo-card.tsx",
+          "backend/app/models/connected_repository.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/models/connected_repository.py",
+          "backend/app/services/repository_service.py"
+        ],
+        "bm25_mrr": 0.3333,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "hybrid_recall_at_5": 0.3333,
+        "hybrid_mrr": 0.3333,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.3333,
+        "recall_at_12": 0.6667,
+        "mrr": 0.3333,
+        "ndcg_at_10": 0.4636
+      },
+      {
+        "id": "nl06",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "How does the backend create and yield database sessions for incoming API requests?",
+        "latency_ms": 72.63,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 1,
+          "backend/app/api/v1/connected_repositories.py": 3
+        },
+        "top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/api/v1/chunking.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/api/v1/chunking.py",
+          "frontend/src/lib/dashboard/data.ts",
+          "frontend/src/lib/api/client.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/auth/callbacks.ts",
+          "backend/app/services/github/github_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/chunking.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.5,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/api/v1/chunking.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.9639
+      },
+      {
+        "id": "nl07",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "Which component renders the repository chat interface?",
+        "latency_ms": 48.39,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/ai-chat-section.tsx": 4,
+          "frontend/src/app/dashboard/ai-chat/page.tsx": null
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "frontend/src/lib/dashboard/constants.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "frontend/src/lib/dashboard/constants.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/app/dashboard/page.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/chat.py",
+          "backend/app/schemas/chat.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.5,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "frontend/src/lib/dashboard/constants.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 0.25,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 0.25,
+        "ndcg_at_10": 0.3558
+      },
+      {
+        "id": "nl08",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "Which UI component displays the dialog to connect a new repository?",
+        "latency_ms": 51.15,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx": 2,
+          "frontend/src/components/dashboard/connect-repo-button.tsx": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/app/dashboard/page.tsx"
+        ],
+        "top12_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/app/dashboard/page.tsx",
+          "frontend/src/lib/repositories/actions.ts",
+          "frontend/src/lib/api/types.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/ui/dialog.tsx",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/app/dashboard/page.tsx"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.7967
+      },
+      {
+        "id": "nl09",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "How are the dashboard navigation bar and sidebar rendered?",
+        "latency_ms": 36.39,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/dashboard-shell.tsx": 2,
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx": 5,
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx"
+        ],
+        "top12_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "frontend/src/components/marketing/hero.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "frontend/src/components/dashboard/connect-repo-button.tsx"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.6,
+        "chunk_precision_at_5": 0.6,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.9469
+      },
+      {
+        "id": "nl10",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Which backend endpoint handles cloning and indexing a public repository?",
+        "latency_ms": 71.21,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/repositories.py": 1,
+          "backend/app/schemas/github_repository.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/models/enums.py",
+          "frontend/src/lib/api/chat.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "backend/app/models/enums.py",
+          "backend/app/schemas/repository.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl11",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Where are the API routes registered and exposed under the versioned prefix?",
+        "latency_ms": 59.25,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/router.py": null,
+          "backend/app/main.py": 4
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py",
+          "backend/app/api/v1/jobs.py",
+          "frontend/src/lib/auth/constants.ts",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/api/v1/repositories.py",
+          "backend/app/api/v1/parser.py",
+          "backend/app/core/config.py",
+          "frontend/src/lib/auth/index.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "bm25_mrr": 0.125,
+        "bm25_recall_at_5": 0.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 0.25,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 0.25,
+        "ndcg_at_10": 0.1186
+      },
+      {
+        "id": "nl12",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Which endpoint answers chat questions about a repository using retrieval?",
+        "latency_ms": 57.44,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/chat.py": 2,
+          "backend/app/schemas/chat.py": 4,
+          "backend/app/services/rag/rag_service.py": 8
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/services/rag/prompt_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/llm/llm_service.py",
+          "frontend/src/lib/constants.ts",
+          "backend/app/api/v1/connected_repositories.py",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py"
+        ],
+        "bm25_mrr": 0.2,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 0.5,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 1.0,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.6388
+      },
+      {
+        "id": "nl13",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "query": "Where are server authentication environment variables validated at runtime?",
+        "latency_ms": 48.46,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/lib/env.server.ts": 1,
+          "frontend/src/lib/env.ts": 2
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/services/search/reranker_service.py",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/services/search/reranker_service.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "frontend/src/lib/api/chat.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "backend/app/services/search/reranker_service.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/services/search/reranker_service.py",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl14",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "query": "Where are embedding batch size, hybrid weights, and language model parameters configured?",
+        "latency_ms": 68.26,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 20,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/config.py": 6
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py"
+        ],
+        "bm25_mrr": 0.0,
+        "bm25_recall_at_5": 0.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "hybrid_recall_at_5": 0.0,
+        "hybrid_mrr": 0.0,
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.1667,
+        "ndcg_at_10": 0.3562
+      },
+      {
+        "id": "nl15",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "query": "How are repository files filtered to skip binaries, secrets, and ignored directories before indexing?",
+        "latency_ms": 9.07,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 0,
+        "relevant_chunk_matches": 0,
+        "relevant_file_ranks": {
+          "backend/app/services/parser/file_parser.py": null,
+          "backend/app/services/chunking/chunk_service.py": null
+        },
+        "top5_unique_files": [],
+        "top12_unique_files": [],
+        "bm25_top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.5,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_10": 0.0
+      },
+      {
+        "id": "nl16",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "query": "How does the indexing pipeline split source files into overlapping chunks and store vectors and keyword indexes?",
+        "latency_ms": 50.18,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/services/chunking/chunk_service.py": 4,
+          "backend/app/services/chunking/language_chunkers.py": 6
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "backend/app/schemas/embedding.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/schemas/embedding.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/search/hybrid_search_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.8619
+      },
+      {
+        "id": "nl17",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "query": "Where are custom repository and analysis exception classes defined in the backend?",
+        "latency_ms": 70.23,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/exceptions.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/lib/api/repositories.ts"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/lib/api/repositories.ts",
+          "frontend/src/app/globals.css",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/schemas/repository.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/app/globals.css",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/api/v1/analysis.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/lib/api/repositories.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl18",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "query": "Which files handle error handling when repository cloning, parsing, or batch indexing fails?",
+        "latency_ms": 51.94,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/api/v1/repositories.py": null,
+          "backend/app/services/repository/clone_service.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py"
+        ],
+        "hybrid_recall_at_5": 0.3333,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.3333,
+        "recall_at_12": 0.3333,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.7262
+      },
+      {
+        "id": "ctrl_sym01",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Show me the implementation of generate_query_embedding.",
+        "latency_ms": 48.49,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/embeddings/local_embedding_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/rag/question_classifier.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym02",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Where is IndexingBatchError raised and what attributes does it store?",
+        "latency_ms": 46.47,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/core/config.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym03",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "How does tokenize_code split camelCase and snake_case identifiers in BM25?",
+        "latency_ms": 48.23,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/search/bm25_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/chunking/language_chunkers.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym04",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Show the implementation of fuse_rrf_candidates and how ranks are combined.",
+        "latency_ms": 42.07,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/search/hybrid_search_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/language_chunkers.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym05",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "How does ChromaService.upsert_embeddings insert vectors in bounded batches?",
+        "latency_ms": 52.12,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/vectorstore/chroma_service.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 0.5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.6309
+      },
+      {
+        "id": "ctrl_file01",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Explain how SQLAlchemy sessions are managed in database.py.",
+        "latency_ms": 23.59,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 5,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/core/database.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/database.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/models/connected_repository.py"
+        ],
+        "bm25_mrr": 0.3333,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/models/connected_repository.py",
+          "backend/app/models/user.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file02",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "What handlers are exported by frontend/src/app/api/auth/[...nextauth]/route.ts?",
+        "latency_ms": 15.36,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 2,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "frontend/src/app/api/auth/[...nextauth]/route.ts": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts",
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/auth/index.ts",
+          "backend/app/services/rag/file_detector.py",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts",
+          "frontend/src/auth/index.ts",
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file03",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Compare how api/v1/chat.py and rag_service.py handle chat requests and source citations.",
+        "latency_ms": 22.69,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/services/rag/rag_service.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/router.py",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/schemas/chat.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/api/v1/router.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file04",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "What Ruff rules and pytest options are configured in pyproject.toml?",
+        "latency_ms": 24.78,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 6,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/pyproject.toml": 1
+        },
+        "top5_unique_files": [
+          "backend/pyproject.toml"
+        ],
+        "top12_unique_files": [
+          "backend/pyproject.toml"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/pyproject.toml",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/api/client.ts"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/pyproject.toml",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/config.py",
+          "backend/app/services/parser/file_parser.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file05",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Which Python packages are listed in requirements.txt?",
+        "latency_ms": 28.87,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "disabled",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 1,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/requirements.txt": 1
+        },
+        "top5_unique_files": [
+          "backend/requirements.txt"
+        ],
+        "top12_unique_files": [
+          "backend/requirements.txt"
+        ],
+        "bm25_top5_unique_files": [
+          "infrastructure/docker/Dockerfile.backend",
+          "backend/requirements.txt",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "infrastructure/docker/Dockerfile.backend",
+          "backend/requirements.txt",
+          "backend/app/services/parser/file_parser.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 0.25,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      }
+    ]
+  },
+  "run_b_enabled": {
+    "summary": {
+      "label": "B_stage1_expansion_enabled",
+      "bm25_query_expansion_enabled": true,
+      "all_queries": {
+        "question_count": 28,
+        "precision_at_5": 0.2857,
+        "chunk_precision_at_5": 0.2857,
+        "recall_at_5": 0.7679,
+        "recall_at_12": 0.8452,
+        "mrr": 0.8244,
+        "ndcg_at_10": 0.7796,
+        "latency_mean_ms": 56.99,
+        "latency_p50_ms": 55.23,
+        "latency_p95_ms": 123.19
+      },
+      "natural_language": {
+        "question_count": 18,
+        "precision_at_5": 0.3222,
+        "chunk_precision_at_5": 0.3222,
+        "recall_at_5": 0.6389,
+        "recall_at_12": 0.7593,
+        "mrr": 0.7546,
+        "ndcg_at_10": 0.6777,
+        "latency_mean_ms": 69.75,
+        "latency_p50_ms": 64.3,
+        "latency_p95_ms": 142.57
+      },
+      "regression_controls": {
+        "question_count": 10,
+        "precision_at_5": 0.22,
+        "chunk_precision_at_5": 0.22,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.95,
+        "ndcg_at_10": 0.9631,
+        "latency_mean_ms": 34.01,
+        "latency_p50_ms": 32.05,
+        "latency_p95_ms": 59.46
+      },
+      "exact_symbol": {
+        "question_count": 5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.9,
+        "ndcg_at_10": 0.9262,
+        "latency_mean_ms": 49.57,
+        "latency_p50_ms": 44.48,
+        "latency_p95_ms": 61.49
+      },
+      "targeted_file": {
+        "question_count": 5,
+        "precision_at_5": 0.24,
+        "chunk_precision_at_5": 0.24,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0,
+        "latency_mean_ms": 18.45,
+        "latency_p50_ms": 17.01,
+        "latency_p95_ms": 22.29
+      },
+      "nl_by_domain": {
+        "api_endpoints": {
+          "question_count": 3,
+          "precision_at_5": 0.3333,
+          "chunk_precision_at_5": 0.3333,
+          "recall_at_5": 0.7222,
+          "recall_at_12": 0.8333,
+          "mrr": 0.75,
+          "ndcg_at_10": 0.6766,
+          "latency_mean_ms": 67.15,
+          "latency_p50_ms": 55.47,
+          "latency_p95_ms": 89.63
+        },
+        "authentication": {
+          "question_count": 3,
+          "precision_at_5": 0.5333,
+          "chunk_precision_at_5": 0.5333,
+          "recall_at_5": 0.6667,
+          "recall_at_12": 0.7222,
+          "mrr": 0.7778,
+          "ndcg_at_10": 0.5566,
+          "latency_mean_ms": 123.02,
+          "latency_p50_ms": 139.22,
+          "latency_p95_ms": 159.33
+        },
+        "database": {
+          "question_count": 3,
+          "precision_at_5": 0.2667,
+          "chunk_precision_at_5": 0.2667,
+          "recall_at_5": 0.6111,
+          "recall_at_12": 0.7222,
+          "mrr": 0.7778,
+          "ndcg_at_10": 0.7633,
+          "latency_mean_ms": 61.12,
+          "latency_p50_ms": 56.77,
+          "latency_p95_ms": 69.14
+        },
+        "environment_config": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.5,
+          "recall_at_12": 1.0,
+          "mrr": 0.5834,
+          "ndcg_at_10": 0.6781,
+          "latency_mean_ms": 56.27,
+          "latency_p50_ms": 56.27,
+          "latency_p95_ms": 64.33
+        },
+        "error_handling": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.6666,
+          "recall_at_12": 0.6666,
+          "mrr": 1.0,
+          "ndcg_at_10": 0.8631,
+          "latency_mean_ms": 75.72,
+          "latency_p50_ms": 75.72,
+          "latency_p95_ms": 79.58
+        },
+        "indexing_parsing": {
+          "question_count": 2,
+          "precision_at_5": 0.2,
+          "chunk_precision_at_5": 0.2,
+          "recall_at_5": 0.3333,
+          "recall_at_12": 0.5,
+          "mrr": 0.5,
+          "ndcg_at_10": 0.4309,
+          "latency_mean_ms": 31.27,
+          "latency_p50_ms": 31.27,
+          "latency_p95_ms": 51.97
+        },
+        "ui_components": {
+          "question_count": 3,
+          "precision_at_5": 0.4,
+          "chunk_precision_at_5": 0.4,
+          "recall_at_5": 0.8333,
+          "recall_at_12": 0.8333,
+          "mrr": 0.8333,
+          "ndcg_at_10": 0.755,
+          "latency_mean_ms": 58.39,
+          "latency_p50_ms": 63.36,
+          "latency_p95_ms": 68.91
+        }
+      },
+      "peak_rss_mb": 1299.79,
+      "all_dense_queries_unmodified": true,
+      "all_llm_prompts_unmodified": true
+    },
+    "per_query": [
+      {
+        "id": "nl01",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "Where is authentication implemented?",
+        "latency_ms": 161.57,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "implemented"
+        ],
+        "plan_expanded_aliases": [
+          "auth",
+          "oauth",
+          "nextauth",
+          "session",
+          "jwt",
+          "login",
+          "providers"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 5,
+        "relevant_file_ranks": {
+          "frontend/src/auth/config.ts": 2,
+          "frontend/src/auth/providers.ts": null,
+          "frontend/src/auth/callbacks.ts": 3,
+          "frontend/src/lib/auth/session.ts": 4,
+          "frontend/src/lib/auth/actions.ts": 7,
+          "backend/app/api/v1/auth.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/auth/types.ts"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/auth/types.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/auth/index.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/auth/config.ts",
+          "backend/app/api/v1/auth.py",
+          "frontend/src/auth/callbacks.ts"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/auth.py",
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/auth/types.ts"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.8,
+        "chunk_precision_at_5": 0.8,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 0.8333,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.7836
+      },
+      {
+        "id": "nl02",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "How are protected dashboard routes restricted to signed-in users?",
+        "latency_ms": 139.22,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/middleware.ts": null,
+          "frontend/src/auth/config.ts": 3,
+          "frontend/src/lib/auth/session.ts": 5
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/app/dashboard/layout.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "backend/app/api/v1/__init__.py",
+          "frontend/src/components/marketing/features.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "backend/app/api/v1/__init__.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/actions.ts",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 0.3333,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 0.6667,
+        "mrr": 0.3333,
+        "ndcg_at_10": 0.3499
+      },
+      {
+        "id": "nl03",
+        "group": "natural_language",
+        "domain": "authentication",
+        "query": "How are authentication tokens and session callbacks verified between client and backend?",
+        "latency_ms": 68.28,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "auth",
+          "oauth",
+          "nextauth",
+          "jwt",
+          "login",
+          "providers"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/auth/callbacks.ts": 2,
+          "frontend/src/lib/api/client.ts": null,
+          "frontend/src/auth/config.ts": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/auth/types.ts",
+          "frontend/src/lib/dashboard/data.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/auth/types.ts",
+          "frontend/src/lib/dashboard/data.ts",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/rag/prompt_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/auth/callbacks.ts",
+          "frontend/src/auth/config.ts",
+          "frontend/src/lib/auth/session.ts",
+          "frontend/src/lib/env.server.ts"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "frontend/src/auth/config.ts",
+          "frontend/src/auth/callbacks.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/auth/types.ts",
+          "frontend/src/lib/dashboard/data.ts"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 0.6667,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.5364
+      },
+      {
+        "id": "nl04",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "Where is the database connection configured?",
+        "latency_ms": 56.06,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "configured"
+        ],
+        "plan_expanded_aliases": [
+          "db",
+          "sql",
+          "sqlalchemy",
+          "engine",
+          "sessionlocal",
+          "database_url",
+          "postgres",
+          "sqlite",
+          "config",
+          "settings",
+          "env",
+          "create_engine"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 1,
+          "backend/app/core/config.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/repository.py",
+          "backend/app/services/repository_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/database.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/lib/api/types.ts"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 0.5,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.8262
+      },
+      {
+        "id": "nl05",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "How are connected repositories and user accounts persisted in the database models?",
+        "latency_ms": 56.77,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "db",
+          "sql",
+          "sqlalchemy",
+          "engine",
+          "sessionlocal",
+          "database_url",
+          "postgres",
+          "sqlite"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/models/connected_repository.py": 7,
+          "backend/app/models/user.py": 3,
+          "backend/app/models/repository.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/models/connected_repository.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/models/__init__.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/models/user.py"
+        ],
+        "bm25_mrr": 0.2,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "backend/app/models/__init__.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/services/repository_service.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "hybrid_recall_at_5": 0.3333,
+        "hybrid_mrr": 0.3333,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.3333,
+        "recall_at_12": 0.6667,
+        "mrr": 0.3333,
+        "ndcg_at_10": 0.4636
+      },
+      {
+        "id": "nl06",
+        "group": "natural_language",
+        "domain": "database",
+        "query": "How does the backend create and yield database sessions for incoming API requests?",
+        "latency_ms": 70.52,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "db",
+          "sql",
+          "sqlalchemy",
+          "engine",
+          "sessionlocal",
+          "database_url",
+          "postgres",
+          "sqlite"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 1,
+          "backend/app/api/v1/connected_repositories.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/dashboard/data.ts",
+          "frontend/src/lib/api/client.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/database.py",
+          "backend/app/main.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl07",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "Which component renders the repository chat interface?",
+        "latency_ms": 63.36,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "renders"
+        ],
+        "plan_expanded_aliases": [
+          "tsx",
+          "jsx",
+          "react",
+          "props",
+          "page",
+          "ui"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/ai-chat-section.tsx": 2,
+          "frontend/src/app/dashboard/ai-chat/page.tsx": null
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/chat.py"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/chat.py",
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/app/dashboard/page.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "frontend/src/lib/api/chat.ts",
+          "frontend/src/app/dashboard/ai-chat/page.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/api/chat.ts",
+          "frontend/src/components/dashboard/ai-chat-section.tsx",
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/schemas/chat.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 0.5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.5213
+      },
+      {
+        "id": "nl08",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "Which UI component displays the dialog to connect a new repository?",
+        "latency_ms": 69.53,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "tsx",
+          "jsx",
+          "react",
+          "props",
+          "page"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx": 2,
+          "frontend/src/components/dashboard/connect-repo-button.tsx": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts",
+          "frontend/src/app/dashboard/page.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/components/dashboard/connect-repo-button.tsx"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/components/dashboard/connect-repo-button.tsx",
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/components/ui/dialog.tsx",
+          "frontend/src/lib/dashboard/types.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.7967
+      },
+      {
+        "id": "nl09",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "query": "How are the dashboard navigation bar and sidebar rendered?",
+        "latency_ms": 42.29,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "rendered"
+        ],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "frontend/src/components/dashboard/dashboard-shell.tsx": 2,
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx": 5,
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx"
+        ],
+        "top12_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "frontend/src/components/marketing/hero.tsx"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx",
+          "frontend/src/components/dashboard/connect-repo-button.tsx"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx",
+          "frontend/src/components/dashboard/dashboard-shell.tsx",
+          "frontend/src/components/dashboard/index.ts",
+          "frontend/src/components/dashboard/dashboard-skeleton.tsx",
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.6,
+        "chunk_precision_at_5": 0.6,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.9469
+      },
+      {
+        "id": "nl10",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Which backend endpoint handles cloning and indexing a public repository?",
+        "latency_ms": 93.43,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "handles"
+        ],
+        "plan_expanded_aliases": [
+          "router",
+          "fastapi",
+          "api"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/repositories.py": 1,
+          "backend/app/schemas/github_repository.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/api/v1/connected_repositories.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "backend/app/models/enums.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/repositories.py",
+          "backend/app/schemas/github_repository.py",
+          "frontend/src/lib/api/repositories.ts",
+          "backend/app/services/github/github_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl11",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Where are the API routes registered and exposed under the versioned prefix?",
+        "latency_ms": 52.56,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/router.py": null,
+          "backend/app/main.py": 4
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py",
+          "backend/app/api/v1/jobs.py",
+          "frontend/src/lib/auth/constants.ts",
+          "backend/app/api/v1/embedding.py",
+          "backend/app/api/v1/repositories.py",
+          "backend/app/api/v1/parser.py",
+          "backend/app/core/config.py",
+          "frontend/src/lib/auth/index.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "bm25_mrr": 0.125,
+        "bm25_recall_at_5": 0.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/__init__.py",
+          "backend/app/api/v1/analysis.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/main.py",
+          "backend/app/api/v1/auth.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 0.25,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.5,
+        "recall_at_12": 0.5,
+        "mrr": 0.25,
+        "ndcg_at_10": 0.1186
+      },
+      {
+        "id": "nl12",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "query": "Which endpoint answers chat questions about a repository using retrieval?",
+        "latency_ms": 55.47,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "router",
+          "fastapi",
+          "api"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/schemas/chat.py": 4,
+          "backend/app/services/rag/rag_service.py": 7
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/services/rag/prompt_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/llm/llm_service.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/api/v1/chat.py",
+          "frontend/src/lib/constants.ts"
+        ],
+        "bm25_mrr": 0.25,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/llm/llm_service.py"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.9112
+      },
+      {
+        "id": "nl13",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "query": "Where are server authentication environment variables validated at runtime?",
+        "latency_ms": 47.31,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [
+          "auth",
+          "oauth",
+          "nextauth",
+          "session",
+          "jwt",
+          "login",
+          "providers",
+          "env",
+          "config",
+          "settings"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "frontend/src/lib/env.server.ts": 1,
+          "frontend/src/lib/env.ts": 2
+        },
+        "top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/core/config.py",
+          "frontend/src/auth/config.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/core/config.py",
+          "frontend/src/auth/config.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/auth/session.ts",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/lib/env.server.ts",
+          "frontend/src/lib/env.ts",
+          "infrastructure/README.md",
+          "backend/app/core/config.py",
+          "frontend/src/auth/config.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl14",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "query": "Where are embedding batch size, hybrid weights, and language model parameters configured?",
+        "latency_ms": 65.23,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "configured"
+        ],
+        "plan_expanded_aliases": [],
+        "context_used": 20,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/config.py": 6
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py"
+        ],
+        "bm25_mrr": 0.0,
+        "bm25_recall_at_5": 0.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/reranker_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "hybrid_recall_at_5": 0.0,
+        "hybrid_mrr": 0.0,
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.1667,
+        "ndcg_at_10": 0.3562
+      },
+      {
+        "id": "nl15",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "query": "How are repository files filtered to skip binaries, secrets, and ignored directories before indexing?",
+        "latency_ms": 8.27,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 0,
+        "relevant_chunk_matches": 0,
+        "relevant_file_ranks": {
+          "backend/app/services/parser/file_parser.py": null,
+          "backend/app/services/chunking/chunk_service.py": null
+        },
+        "top5_unique_files": [],
+        "top12_unique_files": [],
+        "bm25_top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.5,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "hybrid_recall_at_5": 0.5,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_10": 0.0
+      },
+      {
+        "id": "nl16",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "query": "How does the indexing pipeline split source files into overlapping chunks and store vectors and keyword indexes?",
+        "latency_ms": 54.27,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 3,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/services/chunking/chunk_service.py": 4,
+          "backend/app/services/chunking/language_chunkers.py": 6
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "backend/app/schemas/embedding.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/schemas/embedding.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/search/hybrid_search_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.6667,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/embedding_service.py",
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/chunk_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "hybrid_recall_at_5": 0.6667,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 0.6667,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.8619
+      },
+      {
+        "id": "nl17",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "query": "Where are custom repository and analysis exception classes defined in the backend?",
+        "latency_ms": 80.01,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "defined"
+        ],
+        "plan_expanded_aliases": [
+          "raise",
+          "error",
+          "httpexception",
+          "logger"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/exceptions.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/lib/api/repositories.ts",
+          "frontend/src/app/globals.css",
+          "backend/app/schemas/repository.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/constants.ts",
+          "frontend/src/app/globals.css",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/exceptions.py",
+          "backend/app/services/rag/prompt_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "frontend/src/lib/constants.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "nl18",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "query": "Which files handle error handling when repository cloning, parsing, or batch indexing fails?",
+        "latency_ms": 71.43,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": false,
+        "plan_bypass_reason": null,
+        "plan_removed_tokens": [
+          "handle",
+          "handling"
+        ],
+        "plan_expanded_aliases": [
+          "exception",
+          "httpexception",
+          "logger"
+        ],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/api/v1/repositories.py": null,
+          "backend/app/services/repository/clone_service.py": null
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/exceptions.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 0.3333,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/core/exceptions.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/search/bm25_service.py"
+        ],
+        "hybrid_recall_at_5": 0.3333,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 0.3333,
+        "recall_at_12": 0.3333,
+        "mrr": 1.0,
+        "ndcg_at_10": 0.7262
+      },
+      {
+        "id": "ctrl_sym01",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Show me the implementation of generate_query_embedding.",
+        "latency_ms": 54.99,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "snake_case_symbol",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/embeddings/local_embedding_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/rag/question_classifier.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/search/semantic_search_service.py",
+          "backend/app/services/rag/question_classifier.py",
+          "backend/app/api/v1/embedding.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym02",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Where is IndexingBatchError raised and what attributes does it store?",
+        "latency_ms": 63.11,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "pascal_case_symbol",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/core/config.py",
+          "backend/app/services/vectorstore/chroma_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/embeddings/local_embedding_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/core/config.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym03",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "How does tokenize_code split camelCase and snake_case identifiers in BM25?",
+        "latency_ms": 44.05,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "snake_case_symbol",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/search/bm25_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/services/chunking/language_chunkers.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/search/bm25_service.py",
+          "backend/app/services/search/query_expansion.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym04",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "Show the implementation of fuse_rrf_candidates and how ranks are combined.",
+        "latency_ms": 44.48,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "snake_case_symbol",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/search/hybrid_search_service.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/chunking/language_chunkers.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/search/hybrid_search_service.py",
+          "backend/app/services/search/reranker_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_sym05",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "query": "How does ChromaService.upsert_embeddings insert vectors in bounded batches?",
+        "latency_ms": 41.22,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "path_or_dotted_ref",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/services/vectorstore/chroma_service.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repository_indexing_service.py",
+          "backend/app/services/vectorstore/chroma_service.py",
+          "backend/app/services/embeddings/embedding_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 0.5,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 0.5,
+        "ndcg_at_10": 0.6309
+      },
+      {
+        "id": "ctrl_file01",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Explain how SQLAlchemy sessions are managed in database.py.",
+        "latency_ms": 17.01,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "explicit_file",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 5,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/app/core/database.py": 1
+        },
+        "top5_unique_files": [
+          "backend/app/core/database.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/core/database.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/database.py",
+          "backend/app/models/user.py",
+          "backend/app/models/connected_repository.py"
+        ],
+        "bm25_mrr": 0.3333,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/core/database.py",
+          "backend/app/models/connected_repository.py",
+          "backend/app/models/user.py",
+          "backend/app/api/v1/connected_repositories.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file02",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "What handlers are exported by frontend/src/app/api/auth/[...nextauth]/route.ts?",
+        "latency_ms": 19.97,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "explicit_file",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 2,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "frontend/src/app/api/auth/[...nextauth]/route.ts": 1
+        },
+        "top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts"
+        ],
+        "top12_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts"
+        ],
+        "bm25_top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts",
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/auth/index.ts",
+          "backend/app/services/rag/file_detector.py",
+          "frontend/src/lib/auth/session.ts"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "frontend/src/app/api/auth/[...nextauth]/route.ts",
+          "frontend/src/auth/index.ts",
+          "frontend/src/lib/auth/constants.ts",
+          "frontend/src/lib/auth/index.ts",
+          "frontend/src/auth/config.ts"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file03",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Compare how api/v1/chat.py and rag_service.py handle chat requests and source citations.",
+        "latency_ms": 22.87,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "explicit_file",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 12,
+        "relevant_chunk_matches": 2,
+        "relevant_file_ranks": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/services/rag/rag_service.py": 2
+        },
+        "top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "top12_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/api/v1/router.py",
+          "backend/app/schemas/chat.py",
+          "backend/app/services/rag/rag_service.py"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/api/v1/chat.py",
+          "backend/app/schemas/chat.py",
+          "frontend/src/lib/api/chat.ts",
+          "backend/app/services/rag/rag_service.py",
+          "backend/app/api/v1/router.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.4,
+        "chunk_precision_at_5": 0.4,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file04",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "What Ruff rules and pytest options are configured in pyproject.toml?",
+        "latency_ms": 16.2,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "explicit_file",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 6,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/pyproject.toml": 1
+        },
+        "top5_unique_files": [
+          "backend/pyproject.toml"
+        ],
+        "top12_unique_files": [
+          "backend/pyproject.toml"
+        ],
+        "bm25_top5_unique_files": [
+          "backend/pyproject.toml",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/search/query_expansion.py",
+          "frontend/src/lib/api/client.ts"
+        ],
+        "bm25_mrr": 1.0,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/pyproject.toml",
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/search/query_expansion.py",
+          "backend/app/core/config.py",
+          "backend/app/services/parser/file_parser.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 1.0,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      },
+      {
+        "id": "ctrl_file05",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "query": "Which Python packages are listed in requirements.txt?",
+        "latency_ms": 16.2,
+        "dense_received_unmodified_query": true,
+        "llm_prompt_received_unmodified_query": true,
+        "plan_bypassed": true,
+        "plan_bypass_reason": "explicit_file",
+        "plan_removed_tokens": [],
+        "plan_expanded_aliases": [],
+        "context_used": 1,
+        "relevant_chunk_matches": 1,
+        "relevant_file_ranks": {
+          "backend/requirements.txt": 1
+        },
+        "top5_unique_files": [
+          "backend/requirements.txt"
+        ],
+        "top12_unique_files": [
+          "backend/requirements.txt"
+        ],
+        "bm25_top5_unique_files": [
+          "infrastructure/docker/Dockerfile.backend",
+          "backend/requirements.txt",
+          "backend/app/services/parser/file_parser.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "backend/app/services/indexing/repo_profile_service.py"
+        ],
+        "bm25_mrr": 0.5,
+        "bm25_recall_at_5": 1.0,
+        "hybrid_top5_unique_files": [
+          "backend/app/services/indexing/repo_profile_service.py",
+          "backend/app/services/chunking/language_chunkers.py",
+          "infrastructure/docker/Dockerfile.backend",
+          "backend/requirements.txt",
+          "backend/app/services/parser/file_parser.py"
+        ],
+        "hybrid_recall_at_5": 1.0,
+        "hybrid_mrr": 0.25,
+        "precision_at_5": 0.2,
+        "chunk_precision_at_5": 0.2,
+        "recall_at_5": 1.0,
+        "recall_at_12": 1.0,
+        "mrr": 1.0,
+        "ndcg_at_10": 1.0
+      }
+    ]
+  },
+  "comparison_b_minus_a": {
+    "section_deltas": {
+      "all_queries": {
+        "precision_at_5": 0.0071,
+        "chunk_precision_at_5": 0.0071,
+        "recall_at_5": 0.006,
+        "recall_at_12": 0.0,
+        "mrr": 0.0446,
+        "ndcg_at_10": 0.0282,
+        "latency_p50_ms": 6.92,
+        "latency_p95_ms": 52.32
+      },
+      "natural_language": {
+        "precision_at_5": 0.0111,
+        "chunk_precision_at_5": 0.0111,
+        "recall_at_5": 0.0093,
+        "recall_at_12": 0.0,
+        "mrr": 0.0694,
+        "ndcg_at_10": 0.0438,
+        "latency_p50_ms": 13.64,
+        "latency_p95_ms": 71.15
+      },
+      "regression_controls": {
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_10": 0.0,
+        "latency_p50_ms": -3.42,
+        "latency_p95_ms": 8.97
+      },
+      "exact_symbol": {
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_10": 0.0,
+        "latency_p50_ms": -3.75,
+        "latency_p95_ms": 10.1
+      },
+      "targeted_file": {
+        "precision_at_5": 0.0,
+        "chunk_precision_at_5": 0.0,
+        "recall_at_5": 0.0,
+        "recall_at_12": 0.0,
+        "mrr": 0.0,
+        "ndcg_at_10": 0.0,
+        "latency_p50_ms": -6.58,
+        "latency_p95_ms": -5.76
+      }
+    },
+    "outcome_counts": {
+      "improved": 5,
+      "regressed": 1,
+      "reranked_tie": 5,
+      "unchanged": 17
+    },
+    "per_query_diffs": [
+      {
+        "id": "nl01",
+        "group": "natural_language",
+        "domain": "authentication",
+        "outcome": "improved",
+        "delta_recall_at_5": 0.1667,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.147,
+        "delta_precision_at_5": 0.2,
+        "delta_bm25_recall_at_5": 0.3334,
+        "delta_bm25_mrr": 0.1667,
+        "ranks_a": {
+          "frontend/src/auth/config.ts": 7,
+          "frontend/src/auth/providers.ts": null,
+          "frontend/src/auth/callbacks.ts": 8,
+          "frontend/src/lib/auth/session.ts": 2,
+          "frontend/src/lib/auth/actions.ts": 4,
+          "backend/app/api/v1/auth.py": 1
+        },
+        "ranks_b": {
+          "frontend/src/auth/config.ts": 2,
+          "frontend/src/auth/providers.ts": null,
+          "frontend/src/auth/callbacks.ts": 3,
+          "frontend/src/lib/auth/session.ts": 4,
+          "frontend/src/lib/auth/actions.ts": 7,
+          "backend/app/api/v1/auth.py": 1
+        }
+      },
+      {
+        "id": "nl02",
+        "group": "natural_language",
+        "domain": "authentication",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "frontend/src/middleware.ts": null,
+          "frontend/src/auth/config.ts": 3,
+          "frontend/src/lib/auth/session.ts": 5
+        },
+        "ranks_b": {
+          "frontend/src/middleware.ts": null,
+          "frontend/src/auth/config.ts": 3,
+          "frontend/src/lib/auth/session.ts": 5
+        }
+      },
+      {
+        "id": "nl03",
+        "group": "natural_language",
+        "domain": "authentication",
+        "outcome": "regressed",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": -0.1369,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": -0.5,
+        "ranks_a": {
+          "frontend/src/auth/callbacks.ts": 1,
+          "frontend/src/lib/api/client.ts": null,
+          "frontend/src/auth/config.ts": 2
+        },
+        "ranks_b": {
+          "frontend/src/auth/callbacks.ts": 2,
+          "frontend/src/lib/api/client.ts": null,
+          "frontend/src/auth/config.ts": 1
+        }
+      },
+      {
+        "id": "nl04",
+        "group": "natural_language",
+        "domain": "database",
+        "outcome": "improved",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.5,
+        "delta_ndcg_at_10": 0.3049,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.5,
+        "delta_bm25_mrr": 0.3333,
+        "ranks_a": {
+          "backend/app/core/database.py": 2,
+          "backend/app/core/config.py": null
+        },
+        "ranks_b": {
+          "backend/app/core/database.py": 1,
+          "backend/app/core/config.py": null
+        }
+      },
+      {
+        "id": "nl05",
+        "group": "natural_language",
+        "domain": "database",
+        "outcome": "reranked_tie",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": -0.3334,
+        "delta_bm25_mrr": -0.1333,
+        "ranks_a": {
+          "backend/app/models/connected_repository.py": 7,
+          "backend/app/models/user.py": 3,
+          "backend/app/models/repository.py": null
+        },
+        "ranks_b": {
+          "backend/app/models/connected_repository.py": 7,
+          "backend/app/models/user.py": 3,
+          "backend/app/models/repository.py": null
+        }
+      },
+      {
+        "id": "nl06",
+        "group": "natural_language",
+        "domain": "database",
+        "outcome": "improved",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0361,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.5,
+        "delta_bm25_mrr": -0.5,
+        "ranks_a": {
+          "backend/app/core/database.py": 1,
+          "backend/app/api/v1/connected_repositories.py": 3
+        },
+        "ranks_b": {
+          "backend/app/core/database.py": 1,
+          "backend/app/api/v1/connected_repositories.py": 2
+        }
+      },
+      {
+        "id": "nl07",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "outcome": "improved",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.25,
+        "delta_ndcg_at_10": 0.1655,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.5,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "frontend/src/components/dashboard/ai-chat-section.tsx": 4,
+          "frontend/src/app/dashboard/ai-chat/page.tsx": null
+        },
+        "ranks_b": {
+          "frontend/src/components/dashboard/ai-chat-section.tsx": 2,
+          "frontend/src/app/dashboard/ai-chat/page.tsx": null
+        }
+      },
+      {
+        "id": "nl08",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "outcome": "reranked_tie",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": -0.5,
+        "ranks_a": {
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx": 2,
+          "frontend/src/components/dashboard/connect-repo-button.tsx": 1
+        },
+        "ranks_b": {
+          "frontend/src/components/dashboard/connect-repo-dialog.tsx": 2,
+          "frontend/src/components/dashboard/connect-repo-button.tsx": 1
+        }
+      },
+      {
+        "id": "nl09",
+        "group": "natural_language",
+        "domain": "ui_components",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "frontend/src/components/dashboard/dashboard-shell.tsx": 2,
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx": 5,
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx": 1
+        },
+        "ranks_b": {
+          "frontend/src/components/dashboard/dashboard-shell.tsx": 2,
+          "frontend/src/components/dashboard/dashboard-top-nav.tsx": 5,
+          "frontend/src/components/dashboard/dashboard-sidebar.tsx": 1
+        }
+      },
+      {
+        "id": "nl10",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "outcome": "reranked_tie",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/api/v1/repositories.py": 1,
+          "backend/app/schemas/github_repository.py": 2
+        },
+        "ranks_b": {
+          "backend/app/api/v1/repositories.py": 1,
+          "backend/app/schemas/github_repository.py": 2
+        }
+      },
+      {
+        "id": "nl11",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/api/v1/router.py": null,
+          "backend/app/main.py": 4
+        },
+        "ranks_b": {
+          "backend/app/api/v1/router.py": null,
+          "backend/app/main.py": 4
+        }
+      },
+      {
+        "id": "nl12",
+        "group": "natural_language",
+        "domain": "api_endpoints",
+        "outcome": "improved",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.5,
+        "delta_ndcg_at_10": 0.2724,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.05,
+        "ranks_a": {
+          "backend/app/api/v1/chat.py": 2,
+          "backend/app/schemas/chat.py": 4,
+          "backend/app/services/rag/rag_service.py": 8
+        },
+        "ranks_b": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/schemas/chat.py": 4,
+          "backend/app/services/rag/rag_service.py": 7
+        }
+      },
+      {
+        "id": "nl13",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "outcome": "reranked_tie",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "frontend/src/lib/env.server.ts": 1,
+          "frontend/src/lib/env.ts": 2
+        },
+        "ranks_b": {
+          "frontend/src/lib/env.server.ts": 1,
+          "frontend/src/lib/env.ts": 2
+        }
+      },
+      {
+        "id": "nl14",
+        "group": "natural_language",
+        "domain": "environment_config",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/core/config.py": 6
+        },
+        "ranks_b": {
+          "backend/app/core/config.py": 6
+        }
+      },
+      {
+        "id": "nl15",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/parser/file_parser.py": null,
+          "backend/app/services/chunking/chunk_service.py": null
+        },
+        "ranks_b": {
+          "backend/app/services/parser/file_parser.py": null,
+          "backend/app/services/chunking/chunk_service.py": null
+        }
+      },
+      {
+        "id": "nl16",
+        "group": "natural_language",
+        "domain": "indexing_parsing",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/services/chunking/chunk_service.py": 4,
+          "backend/app/services/chunking/language_chunkers.py": 6
+        },
+        "ranks_b": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/services/chunking/chunk_service.py": 4,
+          "backend/app/services/chunking/language_chunkers.py": 6
+        }
+      },
+      {
+        "id": "nl17",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "outcome": "reranked_tie",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/core/exceptions.py": 1
+        },
+        "ranks_b": {
+          "backend/app/core/exceptions.py": 1
+        }
+      },
+      {
+        "id": "nl18",
+        "group": "natural_language",
+        "domain": "error_handling",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/api/v1/repositories.py": null,
+          "backend/app/services/repository/clone_service.py": null
+        },
+        "ranks_b": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1,
+          "backend/app/api/v1/repositories.py": null,
+          "backend/app/services/repository/clone_service.py": null
+        }
+      },
+      {
+        "id": "ctrl_sym01",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/embeddings/local_embedding_service.py": 1
+        },
+        "ranks_b": {
+          "backend/app/services/embeddings/local_embedding_service.py": 1
+        }
+      },
+      {
+        "id": "ctrl_sym02",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1
+        },
+        "ranks_b": {
+          "backend/app/services/indexing/repository_indexing_service.py": 1
+        }
+      },
+      {
+        "id": "ctrl_sym03",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/search/bm25_service.py": 1
+        },
+        "ranks_b": {
+          "backend/app/services/search/bm25_service.py": 1
+        }
+      },
+      {
+        "id": "ctrl_sym04",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/search/hybrid_search_service.py": 1
+        },
+        "ranks_b": {
+          "backend/app/services/search/hybrid_search_service.py": 1
+        }
+      },
+      {
+        "id": "ctrl_sym05",
+        "group": "exact_symbol",
+        "domain": "symbol_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/services/vectorstore/chroma_service.py": 2
+        },
+        "ranks_b": {
+          "backend/app/services/vectorstore/chroma_service.py": 2
+        }
+      },
+      {
+        "id": "ctrl_file01",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/core/database.py": 1
+        },
+        "ranks_b": {
+          "backend/app/core/database.py": 1
+        }
+      },
+      {
+        "id": "ctrl_file02",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "frontend/src/app/api/auth/[...nextauth]/route.ts": 1
+        },
+        "ranks_b": {
+          "frontend/src/app/api/auth/[...nextauth]/route.ts": 1
+        }
+      },
+      {
+        "id": "ctrl_file03",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/services/rag/rag_service.py": 2
+        },
+        "ranks_b": {
+          "backend/app/api/v1/chat.py": 1,
+          "backend/app/services/rag/rag_service.py": 2
+        }
+      },
+      {
+        "id": "ctrl_file04",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/pyproject.toml": 1
+        },
+        "ranks_b": {
+          "backend/pyproject.toml": 1
+        }
+      },
+      {
+        "id": "ctrl_file05",
+        "group": "targeted_file",
+        "domain": "file_control",
+        "outcome": "unchanged",
+        "delta_recall_at_5": 0.0,
+        "delta_recall_at_12": 0.0,
+        "delta_mrr": 0.0,
+        "delta_ndcg_at_10": 0.0,
+        "delta_precision_at_5": 0.0,
+        "delta_bm25_recall_at_5": 0.0,
+        "delta_bm25_mrr": 0.0,
+        "ranks_a": {
+          "backend/requirements.txt": 1
+        },
+        "ranks_b": {
+          "backend/requirements.txt": 1
+        }
+      }
+    ]
+  }
+}

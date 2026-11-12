@@ -1,4 +1,6 @@
 
+import inspect
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 from typing import Any
 from unittest.mock import NonCallableMock
@@ -14,6 +16,25 @@ from app.services.rag.file_detector import (
 from app.services.rag.prompt_service import PromptService
 from app.services.rag.question_classifier import QuestionClassifier
 from app.services.search.hybrid_search_service import HybridSearchService
+from app.services.search.query_expansion import has_exact_symbol_or_file_reference
+
+
+def _is_general_nl_query(
+    question: str,
+    report: FileDetectionReport,
+    intent: str | None = None,
+    analysis_intents: AbstractSet[str] | None = None,
+) -> bool:
+    effective_analysis_intents = (
+        RAGService.ANALYSIS_INTENTS if analysis_intents is None else analysis_intents
+    )
+    if intent is not None and intent in effective_analysis_intents:
+        return False
+    return (
+        not report.is_file_specific
+        and not report.symbol_identifiers
+        and has_exact_symbol_or_file_reference(question) is None
+    )
 
 
 def _has_callable_attr(obj: object, name: str) -> bool:
@@ -199,6 +220,32 @@ class RAGService:
         )
         return report, indexed_files, profile_files
 
+    def _run_hybrid_search(
+        self,
+        *,
+        repository_name: str,
+        query: str,
+        n_results: int,
+        apply_diversity: bool,
+    ) -> dict[str, Any]:
+        search_kwargs: dict[str, Any] = {
+            "repository_name": repository_name,
+            "query": query,
+            "n_results": n_results,
+        }
+        if apply_diversity and not isinstance(self.search_service, NonCallableMock):
+            search_fn = getattr(self.search_service, "search", None)
+            if callable(search_fn) and not isinstance(search_fn, NonCallableMock):
+                try:
+                    params = inspect.signature(search_fn).parameters
+                except (TypeError, ValueError):
+                    params = {}
+                if "apply_file_diversity" in params:
+                    search_kwargs["apply_file_diversity"] = True
+                    if "max_chunks_per_file" in params:
+                        search_kwargs["max_chunks_per_file"] = settings.HYBRID_MAX_CHUNKS_PER_FILE
+        return self.search_service.search(**search_kwargs)
+
     def ask(self, repository_name: str, question: str):
 
         intent = self.question_classifier.classify(question)
@@ -320,10 +367,16 @@ class RAGService:
             else:
                 search_results = targeted_results
         else:
-            search_results = self.search_service.search(
+            search_results = self._run_hybrid_search(
                 repository_name=repository_name,
                 query=question,
                 n_results=max_results,
+                apply_diversity=_is_general_nl_query(
+                    question,
+                    report,
+                    intent=intent,
+                    analysis_intents=self.ANALYSIS_INTENTS,
+                ),
             )
 
         documents = search_results.get("documents", [[]])[0]

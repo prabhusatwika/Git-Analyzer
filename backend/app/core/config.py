@@ -65,10 +65,12 @@ class Settings(BaseSettings):
     BM25_TOP_K: int = 20
     DENSE_TOP_K: int = 20
     HYBRID_TOP_K: int = 12
+    HYBRID_MAX_CHUNKS_PER_FILE: int = 2
     BM25_WEIGHT: float = 0.4
     DENSE_WEIGHT: float = 0.6
     RRF_K: int = 60
     HYBRID_FUSION_METHOD: str = "rrf"
+    BM25_QUERY_EXPANSION_ENABLED: bool = False
 
     # Local cross-encoder reranking settings (opt-in until benchmark-validated)
     RERANKER_ENABLED: bool = False
@@ -91,6 +93,22 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("Search top-k value must be at least 1.")
         return value
+
+    @field_validator("HYBRID_MAX_CHUNKS_PER_FILE", mode="before")
+    @classmethod
+    def reject_bool_for_max_chunks_per_file(cls, value: object) -> object:
+        if isinstance(value, bool):
+            raise ValueError("HYBRID_MAX_CHUNKS_PER_FILE cannot be a boolean.")
+        return value
+
+    @field_validator("HYBRID_MAX_CHUNKS_PER_FILE")
+    @classmethod
+    def validate_max_chunks_per_file(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError(
+                f"HYBRID_MAX_CHUNKS_PER_FILE must be at least 1, got {value!r}."
+            )
+        return int(value)
 
     @field_validator("RRF_K")
     @classmethod

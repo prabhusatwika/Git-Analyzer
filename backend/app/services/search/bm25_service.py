@@ -445,6 +445,8 @@ class BM25IndexService:
         repository_id: str,
         query: str,
         top_k: int | None = None,
+        *,
+        query_expansion_enabled: bool | None = None,
     ) -> list[BM25SearchHit]:
         """
         Query the BM25 index strictly for `repository_id`.
@@ -454,8 +456,24 @@ class BM25IndexService:
         if effective_top_k < 1:
             return []
 
-        query_tokens = tokenize_code(query)
-        if not query_tokens:
+        effective_expansion = (
+            settings.BM25_QUERY_EXPANSION_ENABLED
+            if query_expansion_enabled is None
+            else bool(query_expansion_enabled)
+        )
+
+        if effective_expansion:
+            from app.services.search.query_expansion import prepare_bm25_query
+
+            plan = prepare_bm25_query(query, enabled=True)
+            query_term_counts: dict[str, float] = dict(plan.term_weights)
+        else:
+            query_tokens = tokenize_code(query)
+            if not query_tokens:
+                return []
+            query_term_counts = {tok: float(cnt) for tok, cnt in Counter(query_tokens).items()}
+
+        if not query_term_counts:
             return []
 
         index_path = self.get_index_path(repository_id)
@@ -476,7 +494,6 @@ class BM25IndexService:
             if avgdl <= 0.0:
                 avgdl = 1.0
 
-            query_term_counts = Counter(query_tokens)
             unique_terms = list(query_term_counts.keys())[:500]
             placeholders = ",".join("?" for _ in unique_terms)
 

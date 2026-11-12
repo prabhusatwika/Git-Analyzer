@@ -485,3 +485,187 @@ def test_rag_service_targeted_missing_empty_ambiguous_multi_and_nl_flows(
     arch_paths = {src["file_path"] for src in arch_res["sources"]}
     assert "backend/app/auth.py" in arch_paths
     assert "frontend/src/app/login/page.tsx" in arch_paths
+
+
+@pytest.mark.parametrize(
+    "conceptual_question",
+    [
+        # Exact nl15 question that previously triggered false ambiguity on `repository`
+        (
+            "How are repository files filtered to skip binaries, secrets, "
+            "and ignored directories before indexing?"
+        ),
+        "Which repository file handles public repository cloning?",
+        "Explain the repository file and schema relationship.",
+        "Where are database files configured in this backend?",
+        "Which database file handles PostgreSQL connections?",
+        "What database file format is used for local storage?",
+        "How are component files structured and rendered in the dashboard?",
+        "What does the service module do during indexing?",
+        "How do repository, database, component, and service modules interact?",
+        "How do `repository`, `database`, `component`, and `service` layers connect?",
+    ],
+)
+def test_file_detector_ignores_conceptual_words_overlapping_basenames(
+    conceptual_question: str,
+):
+    detector = FileDetector()
+    manifest = [
+        "backend/app/models/repository.py",
+        "backend/app/schemas/repository.py",
+        "backend/app/core/database.py",
+        "backend/app/services/service.py",
+        "frontend/src/components/component.tsx",
+        "frontend/src/app/dashboard/component.tsx",
+    ]
+
+    report = detector.analyze(conceptual_question, indexed_files=manifest)
+    assert report.is_file_specific is False, conceptual_question
+    assert report.raw_candidates == ()
+    assert report.resolved_files == ()
+    assert report.ambiguous_matches == {}
+    assert report.unresolved_files == ()
+
+
+def test_file_detector_and_rag_nl15_vs_explicit_ambiguous_full_path_and_missing(
+    tmp_path,
+    monkeypatch,
+):
+    detector = FileDetector()
+    manifest = [
+        "backend/app/models/repository.py",
+        "backend/app/schemas/repository.py",
+        "backend/app/core/database.py",
+        "backend/app/services/parser/file_parser.py",
+    ]
+
+    explicit_ambig = detector.analyze("Explain repository.py", indexed_files=manifest)
+    assert explicit_ambig.is_file_specific is True
+    assert explicit_ambig.resolved_files == ()
+    assert explicit_ambig.ambiguous_matches == {
+        "repository.py": (
+            "backend/app/models/repository.py",
+            "backend/app/schemas/repository.py",
+        )
+    }
+
+    explicit_full = detector.analyze(
+        "Explain backend/app/models/repository.py",
+        indexed_files=manifest,
+    )
+    assert explicit_full.is_file_specific is True
+    assert explicit_full.resolved_files == ("backend/app/models/repository.py",)
+    assert explicit_full.ambiguous_matches == {}
+
+    explicit_missing = detector.analyze(
+        "Explain nonexistent_repository.py",
+        indexed_files=manifest,
+    )
+    assert explicit_missing.is_file_specific is True
+    assert explicit_missing.resolved_files == ()
+    assert explicit_missing.unresolved_files == ("nonexistent_repository.py",)
+
+    monkeypatch.setattr(
+        local_embedding_service,
+        "SentenceTransformer",
+        MagicMock(return_value=_deterministic_encoder()),
+    )
+
+    repo_dir = tmp_path / "repo_nl15"
+    _write(
+        repo_dir / "backend/app/models/repository.py",
+        "class Repository:\n    id: int\n    name: str\n",
+    )
+    _write(
+        repo_dir / "backend/app/schemas/repository.py",
+        "class RepositorySchema:\n    name: str\n",
+    )
+    _write(
+        repo_dir / "backend/app/core/database.py",
+        "def get_db():\n    return 'sqlalchemy_session'\n",
+    )
+    _write(
+        repo_dir / "backend/app/services/parser/file_parser.py",
+        (
+            "IGNORED_DIRECTORIES = {'.git', 'node_modules'}\n"
+            "def filter_repository_files(paths):\n"
+            '    """Skip binaries, secrets, and ignored directories before indexing."""\n'
+            "    return [p for p in paths if not p.startswith('.git')]\n"
+        ),
+    )
+
+    client = chromadb.EphemeralClient()
+    chroma = ChromaService(
+        collection_name="test_nl15_false_ambiguity",
+        upsert_batch_size=16,
+        client=client,
+    )
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    profiles = RepositoryProfileService(storage_dir=tmp_path / "profiles")
+
+    emb = LocalEmbeddingService(batch_size=8)
+    indexer = RepositoryIndexingService(
+        chunk_service=ChunkService(),
+        embedding_service=emb,
+        chroma_service=chroma,
+        profile_service=profiles,
+        bm25_service=bm25,
+    )
+    indexer.index_repository(str(repo_dir), repository_id="acme/nl15")
+
+    semantic = SemanticSearchService.__new__(SemanticSearchService)
+    semantic.embedding_model = emb
+    semantic.chroma = chroma
+    hybrid = HybridSearchService(semantic_search=semantic, bm25_service=bm25)
+
+    rag = RAGService(search_service=hybrid, profile_service=profiles)
+    rag.llm_service = MagicMock()
+    rag.llm_service.generate_answer.return_value = "Grounded nl15 answer."
+
+    # 1. Exact nl15 conceptual question must NOT trigger ambiguity and MUST retrieve context
+    nl15_question = (
+        "How are repository files filtered to skip binaries, secrets, "
+        "and ignored directories before indexing?"
+    )
+    assert QuestionClassifier().classify(nl15_question) == "code"
+    nl15_res = rag.ask("acme/nl15", nl15_question)
+    assert nl15_res["context_used"] >= 1
+    assert any(
+        src["file_path"] == "backend/app/services/parser/file_parser.py"
+        for src in nl15_res["sources"]
+    )
+    rag.llm_service.generate_answer.assert_called_once()
+
+    # 2. Explicit ambiguous filename `repository.py` still reports all candidates & refuses to guess
+    rag.llm_service.generate_answer.reset_mock()
+    ambig_res = rag.ask("acme/nl15", "Explain repository.py")
+    assert ambig_res["context_used"] == 0
+    assert ambig_res["sources"] == []
+    assert "backend/app/models/repository.py" in ambig_res["answer"]
+    assert "backend/app/schemas/repository.py" in ambig_res["answer"]
+    rag.llm_service.generate_answer.assert_not_called()
+
+    # 3. Explicit full path resolves unambiguously via targeted retrieval
+    exact_res = rag.ask("acme/nl15", "Explain backend/app/models/repository.py")
+    assert exact_res["context_used"] == 1
+    assert {src["file_path"] for src in exact_res["sources"]} == {
+        "backend/app/models/repository.py"
+    }
+    rag.llm_service.generate_answer.assert_called_once()
+
+    # 4. Nonexistent explicit filename returns explicit missing message without fallback
+    rag.llm_service.generate_answer.reset_mock()
+    missing_res = rag.ask("acme/nl15", "What does nonexistent_repository.py do?")
+    assert missing_res["context_used"] == 0
+    assert missing_res["sources"] == []
+    assert "could not be found" in missing_res["answer"].lower()
+    assert "nonexistent_repository.py" in missing_res["answer"]
+    rag.llm_service.generate_answer.assert_not_called()
+
+    # 5. Exact symbol query continues working without false file ambiguity
+    sym_res = rag.ask("acme/nl15", "Show me filter_repository_files")
+    assert sym_res["context_used"] >= 1
+    assert any(
+        src["file_path"] == "backend/app/services/parser/file_parser.py"
+        for src in sym_res["sources"]
+    )
