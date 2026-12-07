@@ -20,12 +20,31 @@ class User(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
-    connected_repository: Mapped["ConnectedRepository | None"] = relationship(
+    connected_repositories: Mapped[list["ConnectedRepository"]] = relationship(
         "ConnectedRepository",
         back_populates="user",
-        uselist=False,
         cascade="all, delete-orphan",
+        order_by="ConnectedRepository.connected_at.desc()",
     )
+
+    @property
+    def connected_repository(self) -> "ConnectedRepository | None":
+        """
+        Backward-compatible property that returns the user's currently active repository,
+        or the most recently connected repository if none is explicitly marked active.
+        """
+        for repo in self.connected_repositories:
+            if getattr(repo, "is_active", False):
+                return repo
+        return self.connected_repositories[0] if self.connected_repositories else None
+
+    @property
+    def active_repository(self) -> "ConnectedRepository | None":
+        """Returns the user's explicitly active repository."""
+        for repo in self.connected_repositories:
+            if getattr(repo, "is_active", False):
+                return repo
+        return self.connected_repositories[0] if self.connected_repositories else None
 
 
 from app.models.connected_repository import ConnectedRepository  # noqa: E402

@@ -140,8 +140,7 @@ def detect_language(file_path: Path) -> str:
     if lower_name == ".gitignore":
         return "gitignore"
     if lower_name == "requirements.txt" or (
-        lower_name.startswith(("requirements-", "requirements_"))
-        and lower_name.endswith(".txt")
+        lower_name.startswith(("requirements-", "requirements_")) and lower_name.endswith(".txt")
     ):
         return "requirements"
 
@@ -267,6 +266,23 @@ def _fill_line_gaps(
     return result
 
 
+_COALESCIBLE_MODULE_TYPES = frozenset({"imports", "constants", "module", "documentation"})
+_JS_TS_DIRECTIVES = frozenset(
+    {
+        '"use client";',
+        "'use client';",
+        '"use client"',
+        "'use client'",
+        '"use server";',
+        "'use server';",
+        '"use server"',
+        "'use server'",
+        '"use strict";',
+        "'use strict';",
+    }
+)
+
+
 def _coalesce_blocks(
     lines: list[str],
     blocks: list[LogicalBlock],
@@ -277,7 +293,7 @@ def _coalesce_blocks(
         return []
 
     merged: list[LogicalBlock] = []
-    small_merge_cap = min(max_chars, max(min_chars * 3, 400))
+    small_merge_cap = min(max_chars, max(min_chars * 4, 500))
 
     for blk in blocks:
         bounds = _trim_blank_bounds(lines, blk.start_line, blk.end_line)
@@ -327,7 +343,102 @@ def _coalesce_blocks(
         else:
             merged.append(curr)
 
-    return merged
+    return _coalesce_module_fragments(
+        lines,
+        merged,
+        max_chars=max_chars,
+        min_chars=min_chars,
+        small_merge_cap=small_merge_cap,
+    )
+
+
+def _coalesce_module_fragments(
+    lines: list[str],
+    blocks: list[LogicalBlock],
+    *,
+    max_chars: int,
+    min_chars: int,
+    small_merge_cap: int,
+) -> list[LogicalBlock]:
+    """
+    Safely coalesce tiny module-level fragments (directives, exports, imports,
+    constants) without merging distinct functions, methods, classes, or components.
+    """
+    if len(blocks) <= 1:
+        return blocks
+
+    # Pass 1: attach leading JS/TS directive ('use client', 'use server', etc.)
+    # directly onto the immediately following module/import/component block.
+    pass1: list[LogicalBlock] = []
+    idx = 0
+    while idx < len(blocks):
+        curr = blocks[idx]
+        if idx + 1 < len(blocks) and curr.chunk_type == "module":
+            curr_text = "\n".join(lines[curr.start_line - 1 : curr.end_line]).strip()
+            nxt = blocks[idx + 1]
+            if (
+                curr_text in _JS_TS_DIRECTIVES
+                and _block_char_len(lines, curr.start_line, nxt.end_line) <= max_chars
+            ):
+                pass1.append(
+                    LogicalBlock(
+                        start_line=curr.start_line,
+                        end_line=nxt.end_line,
+                        chunk_type=nxt.chunk_type,
+                        symbol_name=nxt.symbol_name,
+                        coalesce_group=nxt.coalesce_group,
+                        coalesce_mode=nxt.coalesce_mode,
+                    )
+                )
+                idx += 2
+                continue
+        pass1.append(curr)
+        idx += 1
+
+    # Pass 2: merge adjacent tiny non-callable module blocks (imports/constants/
+    # module/documentation) and tiny trailing module tails (e.g. `export default`).
+    out: list[LogicalBlock] = []
+    for curr in pass1:
+        if not out:
+            out.append(curr)
+            continue
+
+        prev = out[-1]
+        prev_len = _block_char_len(lines, prev.start_line, prev.end_line)
+        curr_len = _block_char_len(lines, curr.start_line, curr.end_line)
+        combined_len = _block_char_len(lines, prev.start_line, curr.end_line)
+
+        both_module_level = (
+            prev.chunk_type in _COALESCIBLE_MODULE_TYPES
+            and curr.chunk_type in _COALESCIBLE_MODULE_TYPES
+        )
+        if (
+            both_module_level
+            and (prev_len < min_chars or curr_len < min_chars)
+            and combined_len <= small_merge_cap
+        ):
+            if prev.chunk_type == "imports" or curr.chunk_type == "imports":
+                prev.chunk_type = "imports"
+                prev.symbol_name = "imports"
+            else:
+                prev.symbol_name = _merge_symbol_names(prev.symbol_name, curr.symbol_name)
+            prev.end_line = curr.end_line
+            continue
+
+        # Tiny non-callable module tail (e.g. `app = create_app()`, `export default x;`,
+        # `];`) immediately after a non-class/non-method/non-component block.
+        if (
+            curr.chunk_type in {"module", "constants"}
+            and curr_len < min(min_chars, 60)
+            and prev.chunk_type in {"constants", "module", "function", "imports", "documentation"}
+            and combined_len <= max_chars
+        ):
+            prev.end_line = curr.end_line
+            continue
+
+        out.append(curr)
+
+    return out
 
 
 def _split_long_single_line(
@@ -536,9 +647,7 @@ def _chunk_python_class(
             c_start, _ = _py_node_span(child)
             if first_member_start is None:
                 first_member_start = c_start
-            member_blocks.extend(
-                _chunk_python_class(lines, child, qualified_name, max_chars)
-            )
+            member_blocks.extend(_chunk_python_class(lines, child, qualified_name, max_chars))
 
     if not member_blocks:
         return [
@@ -554,14 +663,25 @@ def _chunk_python_class(
     if first_member_start is not None and cls_start < first_member_start:
         header_bounds = _trim_blank_bounds(lines, cls_start, first_member_start - 1)
         if header_bounds is not None:
-            blocks.append(
-                LogicalBlock(
+            first_member = member_blocks[0]
+            if _block_char_len(lines, header_bounds[0], first_member.end_line) <= max_chars:
+                member_blocks[0] = LogicalBlock(
                     start_line=header_bounds[0],
-                    end_line=header_bounds[1],
-                    chunk_type="class",
-                    symbol_name=qualified_name,
+                    end_line=first_member.end_line,
+                    chunk_type=first_member.chunk_type,
+                    symbol_name=first_member.symbol_name,
+                    coalesce_group=first_member.coalesce_group,
+                    coalesce_mode=first_member.coalesce_mode,
                 )
-            )
+            else:
+                blocks.append(
+                    LogicalBlock(
+                        start_line=header_bounds[0],
+                        end_line=header_bounds[1],
+                        chunk_type="class",
+                        symbol_name=qualified_name,
+                    )
+                )
 
     blocks.extend(member_blocks)
     return _fill_line_gaps(
@@ -700,15 +820,11 @@ def _chunk_python_fallback(lines: list[str]) -> list[LogicalBlock]:
         if raw == raw.lstrip() and stripped.startswith("@"):
             dec_start = i + 1
             k = i + 1
-            while k < n and (
-                lines[k].strip().startswith("@") or not lines[k].strip()
-            ):
+            while k < n and (lines[k].strip().startswith("@") or not lines[k].strip()):
                 k += 1
             if k < n and header_re.match(lines[k].strip()):
                 match = header_re.match(lines[k].strip())
-                ctype = (
-                    "class" if lines[k].strip().startswith("class ") else "function"
-                )
+                ctype = "class" if lines[k].strip().startswith("class ") else "function"
                 j = k + 1
                 while j < n:
                     nxt = lines[j]
@@ -753,9 +869,7 @@ def _chunk_python_fallback(lines: list[str]) -> list[LogicalBlock]:
             nxt = lines[j]
             nst = nxt.strip()
             if nxt == nxt.lstrip() and (
-                header_re.match(nst)
-                or import_re.match(nst)
-                or nst.startswith("@")
+                header_re.match(nst) or import_re.match(nst) or nst.startswith("@")
             ):
                 break
             j += 1
@@ -951,11 +1065,7 @@ def _analyze_brace_lines(lines: list[str], profile: str) -> list[_BraceLineInfo]
                         code_chars.append(" ")
                         i += 3
                         continue
-                    if (
-                        i + 3 < n
-                        and raw_line[i + 1] == "\\"
-                        and raw_line[i + 3] == "'"
-                    ):
+                    if i + 3 < n and raw_line[i + 1] == "\\" and raw_line[i + 3] == "'":
                         code_chars.append(" ")
                         i += 4
                         continue
@@ -1055,9 +1165,7 @@ def _find_import_end(
             if info.depth_after <= base_depth and info.paren_depth_after == 0:
                 if trimmed.endswith(";"):
                     return k
-                if ("'" in lines[k] or '"' in lines[k]) and not trimmed.endswith(
-                    (",", "{", "(")
-                ):
+                if ("'" in lines[k] or '"' in lines[k]) and not trimmed.endswith((",", "{", "(")):
                     return k
                 if k == start_idx and not trimmed.endswith((",", "{", "(", "from", "as")):
                     return k
@@ -1131,9 +1239,7 @@ def _find_brace_block_end(
                     ("=", "+", "-", "*", "/", ",", "(", "[", "{", ":", "?", "&&", "||", "|", "&")
                 )
             ):
-                nxt_st = (
-                    infos[idx + 1].stripped.strip() if idx + 1 <= end_idx_limit else ""
-                )
+                nxt_st = infos[idx + 1].stripped.strip() if idx + 1 <= end_idx_limit else ""
                 if not nxt_st or not nxt_st.startswith(("|", "&", "?", ".", ":")):
                     return idx, False
             if (
@@ -1159,9 +1265,7 @@ def _extract_attr_start(
     """If start_idx starts an annotation/attribute block, return (decl_idx, attr_end_idx)."""
     code = infos[start_idx].stripped.strip()
     is_attr = False
-    if lang in {"typescript", "javascript", "java", "kotlin", "swift"} and code.startswith(
-        "@"
-    ):
+    if lang in {"typescript", "javascript", "java", "kotlin", "swift"} and code.startswith("@"):
         is_attr = True
     elif lang == "rust" and (code.startswith("#[") or code.startswith("#![")):
         is_attr = True
@@ -1448,11 +1552,14 @@ def _match_c_family_declaration(
                 if tokens and tokens[-1] not in _C_CONTROL_WORDS and "=" not in sig_prefix:
                     return ("method" if inside_container else "function", tokens[-1], False)
 
-            if re.match(
-                r"^(?:(?:public|private|protected|internal|static|final|readonly|const)\s+)+"
-                r"[A-Za-z_][\w<>,.\[\]? ]*\s+([A-Za-z_]\w*)\s*=",
-                code,
-            ) and not inside_container:
+            if (
+                re.match(
+                    r"^(?:(?:public|private|protected|internal|static|final|readonly|const)\s+)+"
+                    r"[A-Za-z_][\w<>,.\[\]? ]*\s+([A-Za-z_]\w*)\s*=",
+                    code,
+                )
+                and not inside_container
+            ):
                 cm = re.search(r"([A-Za-z_]\w*)\s*=", code)
                 return ("constants", cm.group(1) if cm else None, False)
 
@@ -1608,12 +1715,7 @@ def _scan_brace_scope(
 
         # Should an oversized container recurse into methods/members?
         char_len = _block_char_len(lines, decl_start_idx + 1, block_end + 1)
-        if (
-            is_container
-            and saw_brace
-            and char_len > max_chars
-            and target_depth < 2
-        ):
+        if is_container and saw_brace and char_len > max_chars and target_depth < 2:
             # Find the line where the container's brace opened
             open_idx = idx
             while open_idx <= block_end and infos[open_idx].depth_after <= target_depth:
@@ -2100,11 +2202,7 @@ def _chunk_yaml(lines: list[str], chunk_type: str, max_chars: int) -> list[Logic
                         )
                     )
                 for j, (sub_s, sub_sym) in enumerate(sub_starts):
-                    sub_e = (
-                        sub_starts[j + 1][0] - 1
-                        if j + 1 < len(sub_starts)
-                        else e_line
-                    )
+                    sub_e = sub_starts[j + 1][0] - 1 if j + 1 < len(sub_starts) else e_line
                     blocks.append(
                         LogicalBlock(
                             start_line=sub_s,
@@ -2313,11 +2411,7 @@ def _chunk_dockerfile(lines: list[str], max_chars: int) -> list[LogicalBlock]:
             )
 
     for s_idx, (s_line, sym) in enumerate(stage_starts):
-        e_line = (
-            stage_starts[s_idx + 1][0] - 1
-            if s_idx + 1 < len(stage_starts)
-            else n
-        )
+        e_line = stage_starts[s_idx + 1][0] - 1 if s_idx + 1 < len(stage_starts) else n
         stages.append((s_line, e_line, sym))
 
     for s_line, e_line, sym in stages:
@@ -2837,9 +2931,7 @@ def _chunk_html(lines: list[str], max_chars: int) -> list[LogicalBlock]:
             end_line=e,
             chunk_type="frontend_asset",
             symbol_name=tag,
-            coalesce_group="html_small"
-            if _block_char_len(lines, s, e) < 80
-            else None,
+            coalesce_group="html_small" if _block_char_len(lines, s, e) < 80 else None,
             coalesce_mode="small" if _block_char_len(lines, s, e) < 80 else None,
         )
         for tag, s, e in spans

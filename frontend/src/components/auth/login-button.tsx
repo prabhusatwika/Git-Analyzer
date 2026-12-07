@@ -1,3 +1,10 @@
+
+"use client";
+
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
+import { LoaderCircle } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { signInWithGitHub } from "@/lib/auth/actions";
 
@@ -15,12 +22,42 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 export function LoginButton() {
+  const [state, action] = useActionState(signInWithGitHub, { error: null });
+
   return (
-    <form action={signInWithGitHub}>
-      <Button type="submit" className="h-10 w-full gap-2">
-        <GitHubIcon className="size-4" />
-        Login with GitHub
-      </Button>
+    <form action={action}>
+      <SubmitButton />
+      {state.error && (
+        <p className="mt-3 text-sm text-red-700" role="alert">
+          {state.error}
+        </p>
+      )}
     </form>
+  );
+}
+
+function SubmitButton() {
+  const { pending } = useFormStatus();
+
+  return (
+    <Button
+      type="submit"
+      disabled={pending}
+      className="h-12 w-full gap-3 rounded-xl bg-[#52634D] text-white shadow-md shadow-[#52634D]/15 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#3F503B] hover:shadow-lg hover:shadow-[#52634D]/20"
+    >
+      {pending ? (
+        <>
+          <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
+          <span className="font-medium" role="status" aria-live="polite">
+            Connecting to GitHub…
+          </span>
+        </>
+      ) : (
+        <>
+          <GitHubIcon className="size-5" />
+          <span className="font-medium">Continue with GitHub</span>
+        </>
+      )}
+    </Button>
   );
 }

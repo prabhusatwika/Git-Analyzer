@@ -23,9 +23,7 @@ class EmbeddingService:
         bm25_service: BM25IndexService | None = None,
     ):
         resolved_emb_batch = (
-            settings.EMBEDDING_BATCH_SIZE
-            if embedding_batch_size is None
-            else embedding_batch_size
+            settings.EMBEDDING_BATCH_SIZE if embedding_batch_size is None else embedding_batch_size
         )
         resolved_upsert_batch = (
             settings.VECTOR_UPSERT_BATCH_SIZE
@@ -44,9 +42,7 @@ class EmbeddingService:
         self.embedding_model = embedding_model or LocalEmbeddingService(
             batch_size=self.embedding_batch_size
         )
-        self.chroma = chroma or ChromaService(
-            upsert_batch_size=self.vector_upsert_batch_size
-        )
+        self.chroma = chroma or ChromaService(upsert_batch_size=self.vector_upsert_batch_size)
         self.profile_service = profile_service or RepositoryProfileService()
         self.bm25_service = bm25_service or BM25IndexService()
 

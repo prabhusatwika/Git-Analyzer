@@ -40,3 +40,27 @@ venv/
 
 # Misc
 *.tsbuildinfo
+
+# Local runtime data - do not commit
+backend/storage/
+backend/chroma/
+backend/bm25/
+backend/profiles/
+backend/benchmark-results/
+storage/
+
+# Temporary test artifacts
+.phase13*-test-basetemp/
+backend/.phase13*-test-basetemp/
+
+# Local backups and generated evaluation output
+backups/
+phase_6c_4d_evaluation/phase6c4d_eval.json
+
+# Local runtime and generated backend data
+
+backend/test_clone/
+
+# Generated evaluation outputs
+backend/evaluation/*_eval_results.json
+backend/evaluation/__pycache__/

@@ -53,6 +53,7 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [connectingRepository, setConnectingRepository] = useState<GitHubDisplayRepository | null>(null);
   const [isLoading, startLoadTransition] = useTransition();
   const [isConnecting, startConnectTransition] = useTransition();
 
@@ -91,6 +92,7 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
       setSelectedId(null);
       setError(null);
       setPage(1);
+      setConnectingRepository(null);
     }
   }, [open, debouncedSearch, loadRepositories]);
 
@@ -100,13 +102,16 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
 
     startConnectTransition(async () => {
       setError(null);
+      setConnectingRepository(selected);
       const result = await connectRepositoryAction(toConnectPayload(toGitHubRepository(selected)));
 
       if (!result.success) {
         setError(result.error);
+        setConnectingRepository(null);
         return;
       }
 
+      setConnectingRepository(null);
       onOpenChange(false);
       onConnected?.();
     });
@@ -123,6 +128,32 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
           </DialogDescription>
         </DialogHeader>
 
+        {isConnecting && connectingRepository && (
+          <div
+            className="border-b bg-primary/5 px-6 py-4"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+          >
+            <p className="text-sm font-semibold">
+              Connecting {connectingRepository.fullName} to GitHub…
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Git-Analyzer is confirming repository access and queueing the indexing job.
+              The dashboard will show each backend-confirmed processing stage when the job starts.
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {[
+                connectingRepository.language,
+                connectingRepository.isPrivate ? "Private repository" : "Public repository",
+                `${connectingRepository.stars.toLocaleString()} stars`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+        )}
+
         <div className="border-b px-6 py-3">
           <div className="relative">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -137,7 +168,7 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
 
         <div className="flex-1 overflow-y-auto px-6 py-4">
           {error && (
-            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </div>
           )}
@@ -161,7 +192,7 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
               type="button"
               variant="outline"
               size="sm"
-              disabled={page <= 1 || isLoading}
+              disabled={page <= 1 || isLoading || isConnecting}
               onClick={() => loadRepositories(page - 1, debouncedSearch)}
             >
               <ChevronLeft className="size-4" />
@@ -171,7 +202,7 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
               type="button"
               variant="outline"
               size="sm"
-              disabled={!hasNextPage || isLoading}
+              disabled={!hasNextPage || isLoading || isConnecting}
               onClick={() => loadRepositories(page + 1, debouncedSearch)}
             >
               Next
@@ -186,8 +217,8 @@ export function ConnectRepoDialog({ open, onOpenChange, onConnected }: ConnectRe
             onClick={handleConnect}
             className="gap-2"
           >
-            {isConnecting && <Loader2 className="size-4 animate-spin" />}
-            Connect selected
+            {isConnecting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {isConnecting ? "Queueing indexing…" : "Connect selected"}
           </Button>
         </DialogFooter>
       </DialogContent>

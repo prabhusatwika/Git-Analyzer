@@ -73,17 +73,14 @@ class LocalEmbeddingService:
         query_prefix: str | None = None,
     ):
         self.model_name = model_name
-        resolved_batch_size = (
-            settings.EMBEDDING_BATCH_SIZE if batch_size is None else batch_size
-        )
+        resolved_batch_size = settings.EMBEDDING_BATCH_SIZE if batch_size is None else batch_size
         self.batch_size = _validate_positive_int(resolved_batch_size, "batch_size")
         if expected_dimension is not None:
             _validate_positive_int(expected_dimension, "expected_dimension")
         self.expected_dimension = expected_dimension
         if query_prefix_enabled is not None and not isinstance(query_prefix_enabled, bool):
             raise ValueError(
-                "query_prefix_enabled must be a bool or None, "
-                f"got {query_prefix_enabled!r}."
+                f"query_prefix_enabled must be a bool or None, got {query_prefix_enabled!r}."
             )
         self._query_prefix_enabled = query_prefix_enabled
         if query_prefix is not None:
@@ -203,8 +200,7 @@ class LocalEmbeddingService:
                     resolved_dim = len(vec)
                 elif len(vec) != resolved_dim:
                     raise ValueError(
-                        f"Invalid embedding dimension: expected {resolved_dim}, "
-                        f"got {len(vec)}."
+                        f"Invalid embedding dimension: expected {resolved_dim}, got {len(vec)}."
                     )
                 results.append(vec)
 

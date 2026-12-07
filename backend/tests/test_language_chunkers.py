@@ -650,3 +650,120 @@ def test_malformed_braces_xml_ini_and_css_media_fallback(tmp_path):
     css_syms = {c["symbol_name"] for c in result["chunks"] if c["file_path"] == "responsive.css"}
     assert ".panel" in css_syms
     assert ".sidebar" in css_syms
+
+
+def test_python_class_header_coalesces_with_first_method_and_keeps_methods_separate(tmp_path):
+    py_content = (
+        "import logging\n\n"
+        "logger = logging.getLogger(__name__)\n\n"
+        "class PredictionService:\n"
+        "    def __init__(self):\n"
+        "        self.market = 'NSE'\n\n"
+        "    @staticmethod\n"
+        "    def predict_next_day(values: list[float]) -> float:\n"
+        + "".join(f"        step_{i} = values[0] + {i}\n" for i in range(18))
+        + "        return step_17\n\n"
+        "    def evaluate(self) -> dict:\n"
+        + "".join(f"        metric_{i} = {i} * 0.1\n" for i in range(18))
+        + "        return {'score': metric_17}\n"
+    )
+    (tmp_path / "prediction.py").write_text(py_content, encoding="utf-8")
+
+    service = ChunkService(max_chars=1200, min_chars=100, overlap_chars=250)
+    result = service.create_chunks(str(tmp_path), repository_id="org/repo")
+    chunks = result["chunks"]
+
+    _assert_exact_line_ranges(py_content, chunks, "prediction.py")
+    assert all(len(c["content"]) <= 1200 for c in chunks)
+    # Class header must not be an isolated 24-char chunk
+    assert not any(c["content"].strip() == "class PredictionService:" for c in chunks)
+    # First chunk or method chunk pairs class header with __init__
+    init_chunks = [c for c in chunks if "def __init__" in c["content"]]
+    assert len(init_chunks) == 1
+    assert "class PredictionService:" in init_chunks[0]["content"]
+    # Methods remain distinct and decorator stays attached to predict_next_day
+    pred_chunks = [c for c in chunks if c["symbol_name"] == "PredictionService.predict_next_day"]
+    eval_chunks = [c for c in chunks if c["symbol_name"] == "PredictionService.evaluate"]
+    assert pred_chunks and eval_chunks
+    assert "@staticmethod" in pred_chunks[0]["content"]
+
+
+def test_python_short_unrelated_functions_are_not_merged(tmp_path):
+    py_content = (
+        "def alpha(x: int) -> int:\n"
+        "    return x + 1\n\n"
+        "def beta(y: int) -> int:\n"
+        "    return y * 2\n"
+    )
+    (tmp_path / "funcs.py").write_text(py_content, encoding="utf-8")
+
+    service = ChunkService(max_chars=1200, min_chars=100, overlap_chars=250)
+    result = service.create_chunks(str(tmp_path), repository_id="org/repo")
+    chunks = result["chunks"]
+
+    _assert_exact_line_ranges(py_content, chunks, "funcs.py")
+    assert [c["symbol_name"] for c in chunks] == ["alpha", "beta"]
+
+
+def test_js_ts_use_client_coalesced_and_components_kept_separate(tmp_path):
+    tsx_content = (
+        '"use client";\n\n'
+        'import { useState } from "react";\n'
+        'import { Card } from "@/components/ui/card";\n\n'
+        "export function FirstCard({ title }: { title: string }) {\n"
+        "  const [open, setOpen] = useState(false);\n"
+        "  return <Card>{title}</Card>;\n"
+        "}\n\n"
+        "export function SecondPanel({ value }: { value: number }) {\n"
+        "  return <div>{value}</div>;\n"
+        "}\n"
+    )
+    cfg_content = (
+        'import type { NextConfig } from "next";\n\n'
+        "const nextConfig: NextConfig = {\n"
+        "  reactStrictMode: true,\n"
+        "};\n\n"
+        "export default nextConfig;\n"
+    )
+    (tmp_path / "panel.tsx").write_text(tsx_content, encoding="utf-8")
+    (tmp_path / "next.config.ts").write_text(cfg_content, encoding="utf-8")
+
+    service = ChunkService(max_chars=1200, min_chars=100, overlap_chars=250)
+    result = service.create_chunks(str(tmp_path), repository_id="org/repo")
+    panel_chunks = [c for c in result["chunks"] if c["file_path"] == "panel.tsx"]
+    cfg_chunks = [c for c in result["chunks"] if c["file_path"] == "next.config.ts"]
+
+    _assert_exact_line_ranges(tsx_content, panel_chunks, "panel.tsx")
+    _assert_exact_line_ranges(cfg_content, cfg_chunks, "next.config.ts")
+
+    # "use client"; is merged into imports, not emitted standalone
+    assert not any(c["content"].strip() == '"use client";' for c in panel_chunks)
+    assert '"use client";' in panel_chunks[0]["content"]
+    assert panel_chunks[0]["chunk_type"] == "imports"
+
+    # Unrelated React components remain separate
+    symbols = [c["symbol_name"] for c in panel_chunks]
+    assert "FirstCard" in symbols
+    assert "SecondPanel" in symbols
+
+    # Small config file imports + config + export default coalesce cleanly
+    assert len(cfg_chunks) == 1
+    assert "export default nextConfig;" in cfg_chunks[0]["content"]
+
+
+def test_tiny_and_empty_files_handled_safely_with_metadata(tmp_path):
+    (tmp_path / "empty.py").write_text("   \n\n", encoding="utf-8")
+    (tmp_path / "tiny.py").write_text("VERSION = '1.0'\n", encoding="utf-8")
+
+    service = ChunkService(max_chars=1200, min_chars=100, overlap_chars=250)
+    result = service.create_chunks(str(tmp_path), repository_id="org/repo")
+    chunks = result["chunks"]
+
+    assert len(chunks) == 1
+    c = chunks[0]
+    assert c["file_path"] == "tiny.py"
+    assert c["repository_id"] == "org/repo"
+    assert c["language"] == "python"
+    assert c["start_line"] == 1
+    assert c["end_line"] == 1
+    assert c["content"] == "VERSION = '1.0'"

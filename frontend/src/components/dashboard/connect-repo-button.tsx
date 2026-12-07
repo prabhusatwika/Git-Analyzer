@@ -8,7 +8,7 @@ import { ConnectRepoDialog } from "@/components/dashboard/connect-repo-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AuthUser } from "@/auth/types";
-import { disconnectRepository } from "@/lib/api/chat";
+import { disconnectRepositoryAction } from "@/lib/chat/actions";
 
 interface ConnectRepoButtonProps {
   user: AuthUser;
@@ -18,15 +18,15 @@ interface ConnectRepoButtonProps {
   size?: "default" | "sm" | "lg";
   variant?: "default" | "outline";
   disabledReason?: string;
+  indexingFailed?: boolean;
 }
 
 export function ConnectRepoButton({
-  user,
   hasConnectedRepository,
+  indexingFailed = false,
   className,
   size = "default",
   variant = "default",
-  disabledReason = "Disconnect the current repository before connecting a new one.",
 }: ConnectRepoButtonProps) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
@@ -39,12 +39,14 @@ export function ConnectRepoButton({
   variant={variant}
   className={cn("gap-2", className)}
   title={
-    hasConnectedRepository
+    hasConnectedRepository && !indexingFailed
       ? "Change the currently connected repository."
+      : indexingFailed
+        ? "Choose a repository to retry indexing."
       : undefined
   }
   onClick={async () => {
-  if (!hasConnectedRepository) {
+  if (!hasConnectedRepository || indexingFailed) {
     setOpen(true);
     return;
   }
@@ -58,17 +60,17 @@ export function ConnectRepoButton({
   }
 
   try {
-    await disconnectRepository(user);
+    await disconnectRepositoryAction();
     router.refresh();
     setOpen(true);
-  } catch (error) {
+  } catch {
     alert("Failed to disconnect the current repository.");
   }
 }}
 >
   <Plus className="size-4" />
   {hasConnectedRepository
-    ? "Change Repository"
+    ? indexingFailed ? "Retry Indexing" : "Change Repository"
     : "Connect Repository"}
 </Button>
 

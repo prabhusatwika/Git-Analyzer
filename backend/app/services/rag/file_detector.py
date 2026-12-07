@@ -17,9 +17,7 @@ SPECIAL_EXTENSIONLESS_FILENAMES = frozenset({"dockerfile", "makefile", "procfile
 ALL_SPECIAL_FILENAMES = frozenset(
     name.lower()
     for name in (
-        SPECIAL_CONFIG_FILENAMES
-        | SPECIAL_INFRA_FILENAMES
-        | SPECIAL_EXTENSIONLESS_FILENAMES
+        SPECIAL_CONFIG_FILENAMES | SPECIAL_INFRA_FILENAMES | SPECIAL_EXTENSIONLESS_FILENAMES
     )
 )
 
@@ -33,16 +31,21 @@ SUPPORTED_EXTENSION_NAMES = tuple(
 
 _EXT_GROUP = "|".join(re.escape(ext) for ext in SUPPORTED_EXTENSION_NAMES)
 _SPECIAL_EXACT_GROUP = "|".join(
-    re.escape(name)
-    for name in sorted(ALL_SPECIAL_FILENAMES, key=lambda item: (-len(item), item))
+    re.escape(name) for name in sorted(ALL_SPECIAL_FILENAMES, key=lambda item: (-len(item), item))
 )
 
 # Token-level path/file span allowing nested POSIX/Windows directories,
-# Next.js bracketed route segments (`[...nextauth]`, `[id]`), multi-dot names,
-# and dotfiles (`.gitignore`, `.env.example`).
+# Next.js bracketed route segments (`[...nextauth]`, `[id]`), Next.js
+# parenthesized route groups (`(workspace)`, `(auth)`, `(marketing)`),
+# multi-dot names, and dotfiles (`.gitignore`, `.env.example`).
+_PATH_SEG_UNIT = r"(?:[A-Za-z0-9_.~\-\[\]]|\([A-Za-z0-9_.~\-\[\]]+\))"
+_SIMPLE_SEG_UNIT = r"(?:[A-Za-z0-9_.\-\[\]]|\([A-Za-z0-9_.\-\[\]]+\))"
+_CAPTURED_PATH_BODY = rf"[/\\]?(?:{_SIMPLE_SEG_UNIT}+[/\\])*{_SIMPLE_SEG_UNIT}+"
+_FILE_SEG_UNIT = r"(?:[\w.\-\[\]]|\([\w.\-\[\]]+\))"
+
 _PATH_TOKEN_RE = re.compile(
-    r"(?:`[^`\s]+`|\"[^\"\s]+\"|'[^'\s]+'|"
-    r"(?:[A-Za-z0-9_.~\-\[\]]+[/\\])*[A-Za-z0-9_.~\-\[\]]+)"
+    rf"(?:`[^`\s]+`|\"[^\"\s]+\"|'[^'\s]+'|"
+    rf"(?:{_PATH_SEG_UNIT}+[/\\])*{_PATH_SEG_UNIT}+)"
 )
 _URL_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 _DOT_SPECIAL_RE = re.compile(
@@ -50,30 +53,28 @@ _DOT_SPECIAL_RE = re.compile(
     re.IGNORECASE,
 )
 _FILE_WITH_EXT_RE = re.compile(
-    rf"^(?:.+[/\\])?[A-Za-z0-9_.\-\[\]]+\.(?:{_EXT_GROUP})$",
+    rf"^(?:.+[/\\])?{_SIMPLE_SEG_UNIT}+\.(?:{_EXT_GROUP})$",
     re.IGNORECASE,
 )
 _PASCAL_OR_CAMEL_RE = re.compile(r"^(?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*$|^[a-z]+[A-Z][A-Za-z0-9]*$")
 _EXPLICIT_NAMED_FILE_RE = re.compile(
-    r"(?:"
-    r"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
-    r"(?:named|called)\s+[`\"']?([A-Za-z0-9_\-./\\\[\]]+)[`\"']?(?=\s|$|[.,;:?!)\]])"
-    r"|"
-    r"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
-    r"[`\"']([A-Za-z0-9_\-./\\\[\]]+)[`\"']"
-    r"|"
-    r"[`\"']([A-Za-z0-9_\-./\\\[\]]+)[`\"']\s+(?:file|module|script|stylesheet)\b"
-    r")",
+    rf"(?:"
+    rf"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
+    rf"(?:named|called)\s+[`\"']?({_CAPTURED_PATH_BODY})[`\"']?(?=\s|$|[.,;:?!)\]])"
+    rf"|"
+    rf"\b(?:the\s+|this\s+|that\s+)?(?:file|module|script|stylesheet|template|config\s+file|source\s+file)\s+"
+    rf"[`\"']({_CAPTURED_PATH_BODY})[`\"']"
+    rf"|"
+    rf"[`\"']({_CAPTURED_PATH_BODY})[`\"']\s+(?:file|module|script|stylesheet)\b"
+    rf")",
     re.IGNORECASE,
 )
 _UNQUOTED_PRECEDING_FILE_RE = re.compile(
-    r"\b([A-Za-z0-9_\-./\\\[\]]+)\s+(?:file|module|script|stylesheet)\b",
+    rf"\b((?:{_SIMPLE_SEG_UNIT}+[/\\])*{_SIMPLE_SEG_UNIT}+)\s+(?:file|module|script|stylesheet)\b",
     re.IGNORECASE,
 )
-_BACKTICKED_TOKEN_RE = re.compile(r"`([A-Za-z0-9_\-./\\\[\]]+)`(?!\s*\()")
-_EXTENSIONLESS_PATH_RE = re.compile(
-    r"^(?:[A-Za-z0-9_.\-\[\]]+[/\\])+[A-Za-z0-9_\-\[\]]+$"
-)
+_BACKTICKED_TOKEN_RE = re.compile(rf"`({_CAPTURED_PATH_BODY})`(?!\s*\()")
+_EXTENSIONLESS_PATH_RE = re.compile(rf"^(?:{_SIMPLE_SEG_UNIT}+[/\\])+{_SIMPLE_SEG_UNIT}+$")
 _SYMBOL_CALL_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 _SYMBOL_IDENT_RE = re.compile(
     r"`([A-Za-z_][A-Za-z0-9_]*)`|\b([a-z]+(?:_[a-z0-9]+)+)\b|\b((?:[A-Z][a-z0-9]+){2,}[A-Za-z0-9]*)\b"
@@ -321,26 +322,36 @@ def normalize_repo_path(path: str) -> str:
     return cleaned.strip("/")
 
 
+def _has_outer_matched_pair(token: str, open_ch: str, close_ch: str) -> bool:
+    if len(token) < 2 or token[0] != open_ch or token[-1] != close_ch:
+        return False
+    depth = 0
+    for idx, ch in enumerate(token):
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return idx == len(token) - 1
+    return False
+
+
 def _strip_token_wrappers(raw_token: str) -> str:
     token = raw_token.strip()
-    if (
-        len(token) >= 2
-        and token[0] == token[-1]
-        and token[0] in {"`", '"', "'"}
-    ):
-        token = token[1:-1]
-    elif (
-        len(token) >= 2
-        and token[0] == "("
-        and token[-1] == ")"
-    ):
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {"`", '"', "'"}:
         token = token[1:-1]
 
     # Strip trailing sentence punctuation cleanly while leaving bracketed route
-    # segments like `[...nextauth]/route.ts` or `[id].tsx` intact.
+    # segments like `[...nextauth]/route.ts` and `(workspace)` groups intact.
     while token and token[-1] in {",", ";", ":", "?", "!", ".", "'", '"', "`"}:
         token = token[:-1]
-    while token and token[0] in {"(", "'", '"', "`"}:
+    while token and token[0] in {"'", '"', "`"}:
+        token = token[1:]
+    while _has_outer_matched_pair(token, "(", ")"):
+        token = token[1:-1]
+    if _has_outer_matched_pair(token, "[", "]") and _has_file_extension(token[1:-1]):
+        token = token[1:-1]
+    while token and token[0] == "(" and token.count("(") > token.count(")"):
         token = token[1:]
     while token and token[-1] == ")" and token.count(")") > token.count("("):
         token = token[:-1]
@@ -373,8 +384,8 @@ class FileDetectionReport:
 class FileDetector:
     # Kept for backward compatibility; aligned dynamically with FileParser extensions.
     FILE_PATTERN = (
-        rf"(?<![\w./\\-])(?:[\w.\-\[\]]+[/\\])*(?:{_SPECIAL_EXACT_GROUP}|"
-        rf"[\w.\-\[\]]+\.(?:{_EXT_GROUP}))(?![\w.\-\[\]])"
+        rf"(?<![\w./\\-])(?:{_FILE_SEG_UNIT}+[/\\])*(?:{_SPECIAL_EXACT_GROUP}|"
+        rf"{_FILE_SEG_UNIT}+\.(?:{_EXT_GROUP}))(?![\w.\-\[\]()])"
     )
 
     def _extract_symbol_identifiers(
@@ -430,6 +441,22 @@ class FileDetector:
                 continue
             if not _has_file_extension(norm):
                 continue
+
+            # Next.js is a common framework name, not a file reference, when it
+            # appears as a bare token. Keep path-qualified references and
+            # explicitly file-framed references eligible for manifest matching.
+            if norm.lower() == "next.js" and "/" not in norm:
+                token_start, token_end = match.span()
+                context_start = max(0, token_start - 24)
+                context_end = min(len(question), token_end + 24)
+                file_context = question[context_start:context_end]
+                if not re.search(
+                    r"(?:\b(?:file|module|script|config)\s+(?:named\s+)?[`\"']?next\.js\b"
+                    r"|\bnext\.js\s+(?:file|module|script|config)\b)",
+                    file_context,
+                    re.IGNORECASE,
+                ):
+                    continue
 
             low = norm.lower()
             if low not in seen:
@@ -580,9 +607,7 @@ class FileDetector:
             return "ambiguous", tuple(sorted(exact))
 
         # 2. Suffix path match when path or multi-segment suffix is given
-        suffix_matches = [
-            fp for fp in deduped_index if fp.lower().endswith(f"/{cand_low}")
-        ]
+        suffix_matches = [fp for fp in deduped_index if fp.lower().endswith(f"/{cand_low}")]
         if len(suffix_matches) == 1:
             return "resolved", (suffix_matches[0],)
         if len(suffix_matches) > 1:
@@ -591,9 +616,7 @@ class FileDetector:
         # 3. Basename exact match (when candidate has no '/')
         if "/" not in cand_low and _has_file_extension(cand_low):
             base_matches = [
-                fp
-                for fp in deduped_index
-                if PurePosixPath(fp).name.lower() == cand_low
+                fp for fp in deduped_index if PurePosixPath(fp).name.lower() == cand_low
             ]
             if len(base_matches) == 1:
                 return "resolved", (base_matches[0],)
@@ -616,9 +639,7 @@ class FileDetector:
                 return "ambiguous", tuple(sorted(no_ext_matches))
         elif not _has_file_extension(cand_low):
             stem_matches = [
-                fp
-                for fp in deduped_index
-                if PurePosixPath(fp).stem.lower() == cand_low
+                fp for fp in deduped_index if PurePosixPath(fp).stem.lower() == cand_low
             ]
             if len(stem_matches) == 1:
                 return "resolved", (stem_matches[0],)

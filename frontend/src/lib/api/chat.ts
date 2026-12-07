@@ -5,18 +5,39 @@ import { backendFetch } from "./client";
 export interface ChatSource {
   file_path: string;
   language: string;
+  line_range?: string | null;
+  verification_status?: string | null;
+  cited?: boolean | null;
+}
+
+export interface ArchitectureEntity {
+  entity_type: string;
+  name: string;
+  file_path?: string | null;
+  details?: string | null;
 }
 
 export interface ChatResponse {
   answer: string;
   context_used: number;
   sources: ChatSource[];
+  source_details?: ChatSource[];
+  completion_status?: string;
+  citation_status?: string;
+  citation_summary?: {
+    total: number;
+    valid: number;
+    invalid: number;
+  };
+  architecture_context_used?: boolean;
+  architecture_entities?: ArchitectureEntity[];
 }
 
 export async function askRepositoryAI(
   user: AuthUser,
   repositoryName: string,
-  question: string
+  question: string,
+  repositoryId?: string,
 ) {
   return backendFetch<ChatResponse>({
     method: "POST",
@@ -24,13 +45,14 @@ export async function askRepositoryAI(
     user,
     body: {
       repository_name: repositoryName,
+      repository_id: repositoryId,
       question,
     },
   });
 }
 
 export async function disconnectRepository(
-  user: AuthUser
+  user: AuthUser,
 ) {
   return backendFetch<{
     success: boolean;

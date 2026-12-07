@@ -71,9 +71,7 @@ _STOP_WORDS = frozenset(
 _RAW_TOKEN_RE = re.compile(
     r"[A-Za-z0-9_]+(?:[./-][A-Za-z0-9_]+)*|\.[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*"
 )
-_CAMEL_BOUNDARY_RE = re.compile(
-    r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"
-)
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
 def _safe_slug_for_repo(repository_id: str) -> str:
@@ -179,9 +177,7 @@ class BM25IndexService:
         if not (0.0 <= b <= 1.0):
             raise ValueError("BM25 parameter b must be in [0.0, 1.0].")
 
-        self.storage_dir = Path(
-            settings.BM25_STORAGE_DIR if storage_dir is None else storage_dir
-        )
+        self.storage_dir = Path(settings.BM25_STORAGE_DIR if storage_dir is None else storage_dir)
         self.k1 = float(k1)
         self.b = float(b)
         resolved_top_k = settings.BM25_TOP_K if default_top_k is None else default_top_k
@@ -190,14 +186,36 @@ class BM25IndexService:
         self.default_top_k = int(resolved_top_k)
 
     def get_index_path(self, repository_id: str) -> Path:
-        return (
-            self.storage_dir
-            / _safe_slug_for_repo(repository_id)
-            / "bm25_index.sqlite3"
-        )
+        return self.storage_dir / _safe_slug_for_repo(repository_id) / "bm25_index.sqlite3"
 
     def has_index(self, repository_id: str) -> bool:
         return self.get_index_path(repository_id).is_file()
+
+    def is_index_valid(self, repository_id: str) -> bool:
+        """Checks index integrity and repository metadata without modifying the file."""
+        index_path = self.get_index_path(repository_id)
+        if not index_path.is_file():
+            return False
+
+        try:
+            conn = sqlite3.connect(str(index_path))
+            try:
+                integrity = conn.execute("PRAGMA integrity_check").fetchone()
+                if not integrity or integrity[0] != "ok":
+                    return False
+
+                metadata = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+                if metadata.get("repository_id") != repository_id:
+                    return False
+
+                expected_docs = int(metadata.get("total_docs", "-1"))
+                actual_docs = int(conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+                return expected_docs == actual_docs
+            finally:
+                conn.close()
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            logger.warning("BM25 index for '%s' is missing or invalid.", repository_id)
+            return False
 
     def count_documents(self, repository_id: str) -> int:
         index_path = self.get_index_path(repository_id)
@@ -205,9 +223,7 @@ class BM25IndexService:
             return 0
         conn = sqlite3.connect(str(index_path))
         try:
-            row = conn.execute(
-                "SELECT value FROM meta WHERE key = 'total_docs'"
-            ).fetchone()
+            row = conn.execute("SELECT value FROM meta WHERE key = 'total_docs'").fetchone()
             return int(row[0]) if row else 0
         except sqlite3.Error as exc:
             logger.warning("Failed to count BM25 docs for '%s': %s", repository_id, exc)
@@ -240,9 +256,7 @@ class BM25IndexService:
         file_paths: list[str] | tuple[str, ...],
     ) -> list[BM25SearchHit]:
         normalized_targets = [
-            str(fp).strip().replace("\\", "/").lstrip("./")
-            for fp in file_paths
-            if str(fp).strip()
+            str(fp).strip().replace("\\", "/").lstrip("./") for fp in file_paths if str(fp).strip()
         ]
         if not normalized_targets:
             return []
@@ -579,5 +593,5 @@ class BM25IndexService:
         repo_dir = self.get_index_path(repository_id).parent
         if not repo_dir.exists():
             return False
-        shutil.rmtree(repo_dir, ignore_errors=True)
+        shutil.rmtree(repo_dir)
         return True

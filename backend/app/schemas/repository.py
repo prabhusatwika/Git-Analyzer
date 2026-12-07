@@ -33,6 +33,29 @@ class ConnectedRepositoryResponse(BaseModel):
     html_url: str
     updated_at_github: datetime | None
     connected_at: datetime
+    is_active: bool = True
+    status: str = "ready"
+    stage: str | None = "completed"
+    progress_pct: int = 100
+    error_message: str | None = None
+    indexing_started_at: datetime | None = None
+    indexing_completed_at: datetime | None = None
+
+
+class RepositoryStatusResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    repository_id: str
+    github_repo_id: int | None = None
+    name: str
+    full_name: str
+    status: str = "ready"
+    stage: str | None = "completed"
+    progress_pct: int = 100
+    error_message: str | None = None
+    indexing_started_at: datetime | None = None
+    indexing_completed_at: datetime | None = None
+    is_active: bool = True
 
 
 class UserContextHeaders(BaseModel):
@@ -50,12 +73,5 @@ class ConnectRepositoryByNameRequest(BaseModel):
     repository: str
 
 
-class RepositoryResponse(BaseModel):
-    id: str
-    owner: str
-    name: str
-    full_name: str
-    github_url: str
-    status: str
-    language: str | None = None
-    description: str | None = None
+class SelectRepositoryRequest(BaseModel):
+    repository_id: str

@@ -34,9 +34,7 @@ class ChunkService:
             else max_file_size_bytes
         )
         self.max_total_bytes = (
-            settings.INDEX_MAX_TOTAL_BYTES
-            if max_total_bytes is None
-            else max_total_bytes
+            settings.INDEX_MAX_TOTAL_BYTES if max_total_bytes is None else max_total_bytes
         )
 
         raw_max = settings.CHUNK_MAX_CHARS if max_chars is None else max_chars
@@ -121,9 +119,7 @@ class ChunkService:
         discovery: FileDiscoveryResult | None = None,
     ) -> dict:
         discovery = (
-            discovery
-            if discovery is not None
-            else self.parser.discover_files(repository_path)
+            discovery if discovery is not None else self.parser.discover_files(repository_path)
         )
         repo_name = Path(repository_path).name
         resolved_repo_id = repository_id or repo_name

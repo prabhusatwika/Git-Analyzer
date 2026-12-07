@@ -75,9 +75,7 @@ _FUNC_CALL_RE = re.compile(
 )
 _SNAKE_OR_CONST_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b")
 _CAMEL_CASE_RE = re.compile(r"\b[a-z]+[a-z0-9]*[A-Z][A-Za-z0-9]*\b")
-_PASCAL_CASE_RE = re.compile(
-    r"\b(?:(?:[A-Z][a-z0-9]+){2,}|[A-Z]{2,}[a-z0-9]+)[A-Za-z0-9]*\b"
-)
+_PASCAL_CASE_RE = re.compile(r"\b(?:(?:[A-Z][a-z0-9]+){2,}|[A-Z]{2,}[a-z0-9]+)[A-Za-z0-9]*\b")
 _DOTTED_CODE_OR_PATH_RE = re.compile(
     r"(?:[A-Za-z0-9_.\-\[\]]+[/\\][A-Za-z0-9_.\-\[\]]+)"
     r"|(?:\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)"
@@ -285,9 +283,7 @@ def prepare_bm25_query(
         kept_tokens = list(base_tokens)
         removed_tokens = []
 
-    term_weights: dict[str, float] = {
-        tok: float(cnt) for tok, cnt in Counter(kept_tokens).items()
-    }
+    term_weights: dict[str, float] = {tok: float(cnt) for tok, cnt in Counter(kept_tokens).items()}
 
     # Preserve compound cues before scaffold words like "configured" are dropped
     # (e.g. "database ... configured" still expands "config"/"settings").

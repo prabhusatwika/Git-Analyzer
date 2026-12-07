@@ -1,4 +1,3 @@
-
 from collections.abc import Sequence
 from pathlib import PurePosixPath
 from unittest.mock import NonCallableMock
@@ -24,18 +23,12 @@ def select_matching_file_indices(
     else:
         raw_targets = list(file_name)
 
-    targets = [
-        normalize_repo_path(str(t)).lower()
-        for t in raw_targets
-        if str(t).strip()
-    ]
+    targets = [normalize_repo_path(str(t)).lower() for t in raw_targets if str(t).strip()]
     if not targets:
         return []
 
     repo_short = (
-        repository_id.strip().rstrip("/").split("/")[-1]
-        if repository_id is not None
-        else None
+        repository_id.strip().rstrip("/").split("/")[-1] if repository_id is not None else None
     )
 
     eligible_paths: dict[int, str] = {}
@@ -66,17 +59,13 @@ def select_matching_file_indices(
             matched_indices.update(exact_hits)
             continue
 
-        exact_hits = [
-            idx for idx, norm_fp in eligible_paths.items() if norm_fp == target
-        ]
+        exact_hits = [idx for idx, norm_fp in eligible_paths.items() if norm_fp == target]
         if exact_hits:
             matched_indices.update(exact_hits)
             continue
 
         base_hits = [
-            idx
-            for idx, norm_fp in eligible_paths.items()
-            if PurePosixPath(norm_fp).name == target
+            idx for idx, norm_fp in eligible_paths.items() if PurePosixPath(norm_fp).name == target
         ]
         distinct_paths = {eligible_paths[idx] for idx in base_hits}
         if len(distinct_paths) == 1:

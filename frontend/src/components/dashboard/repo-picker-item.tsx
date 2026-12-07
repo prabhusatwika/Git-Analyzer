@@ -68,7 +68,7 @@ export function RepoPickerList({
   onSelect: (id: string) => void;
 }) {
   return (
-    <RadioGroup value={selectedId ?? undefined} onValueChange={onSelect} className="gap-3">
+    <RadioGroup value={selectedId ?? ""} onValueChange={onSelect} className="gap-3">
       {repos.map((repo) => (
         <RepoPickerItem key={repo.id} repo={repo} selected={selectedId === repo.id} />
       ))}

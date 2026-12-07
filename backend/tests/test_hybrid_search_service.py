@@ -408,6 +408,61 @@ def test_hybrid_search_end_to_end_dense_plus_bm25_and_repo_isolation(tmp_path, m
     assert all(h.metadata["repository_id"] == "alice/app" for h in cross)
     assert not any(h.metadata["file_path"] == "bob_only.py" for h in cross)
 
+    # BM25 and dense retrieval both return only the explicitly selected tenant.
+    bob_exact = hybrid.search_hybrid("bob/app", "ERR_BOB_INTERNAL_777")
+    assert bob_exact
+    assert all(h.metadata["repository_id"] == "bob/app" for h in bob_exact)
+    bob_semantic = hybrid.search_hybrid("bob/app", "user login authentication flow")
+    assert bob_semantic
+    assert all(h.metadata["repository_id"] == "bob/app" for h in bob_semantic)
+    assert any("bob_" in h.document for h in bob_semantic)
+
+    # Targeted Chroma + BM25 file retrieval remains scoped when both tenants
+    # contain the same relative file path.
+    bob_targeted = hybrid.retrieve_by_files_payload(
+        "app", ["auth.py"], repository_id="bob/app", max_results=10
+    )
+    bob_docs = bob_targeted["documents"][0]
+    assert bob_docs
+    assert all("alice_" not in document for document in bob_docs)
+    assert all("bob_" in document or "login" in document for document in bob_docs)
+
+    # The repository-scoped RAG prompt does not receive Alice's marker, and
+    # returned sources/citations remain from Bob's copy of auth.py.
+    rag = RAGService()
+    rag.profile_service = RepositoryProfileService(storage_dir=tmp_path / "profiles")
+    rag.search_service = hybrid
+    rag.llm_service = MagicMock()
+    rag.llm_service.generate_answer.return_value = (
+        "Bob verifies bob_ tokens [auth.py:L2-L3]."
+    )
+    answer = rag.ask(
+        repository_name="app",
+        repository_id="bob/app",
+        question="Explain the implementation in auth.py.",
+    )
+    prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "bob_" in prompt
+    assert "alice_" not in prompt
+    assert "alice_" not in answer["answer"]
+    assert all(source["file_path"] == "auth.py" for source in answer["sources"])
+
+    rag.llm_service.generate_answer.return_value = (
+        "Foreign source [alice/app/backend/auth_config.py:L1-L3]."
+    )
+    foreign_citation_answer = rag.ask(
+        repository_name="app",
+        repository_id="bob/app",
+        question="Explain the implementation in auth.py.",
+    )
+    assert "alice/app" not in foreign_citation_answer["answer"]
+    assert "alice/app" not in str(foreign_citation_answer["sources"])
+
+    # Both repositories share the same bare name. Without an owner-qualified ID,
+    # retrieval must fail closed instead of returning a mixed dense result set.
+    ambiguous = hybrid.search_hybrid("app", "authentication flow")
+    assert ambiguous == []
+
 
 def test_bm25_not_published_on_batch_failure_and_empty_chroma_still_returns_bm25(
     tmp_path,
@@ -528,10 +583,13 @@ def test_rag_service_uses_hybrid_search_and_preserves_output(tmp_path):
 def test_api_search_and_disconnect_delete_bm25_index(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
     from sqlalchemy.pool import StaticPool
 
     from app.api.v1 import repositories as repo_api
     from app.api.v1 import search as search_api
+    from app.core.auth import create_user_identity_assertion
+    from app.core.config import settings
     from app.core.database import Base, get_db
     from app.main import app
     from app.schemas.github_repository import RepositoryResponse
@@ -605,13 +663,31 @@ def test_api_search_and_disconnect_delete_bm25_index(tmp_path, monkeypatch):
         poolclass=StaticPool,
     )
     Base.metadata.create_all(bind=engine)
-    app.dependency_overrides[get_db] = lambda: iter([])
+    db = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+
+    internal_secret = "hybrid-api-internal-secret"
+    assertion_secret = "hybrid-api-assertion-secret"
+    monkeypatch.setattr(settings, "INTERNAL_API_SECRET", internal_secret)
+    monkeypatch.setattr(settings, "USER_IDENTITY_ASSERTION_SECRET", assertion_secret)
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    def auth_headers(user_id: str) -> dict[str, str]:
+        assertion = create_user_identity_assertion(user_id, secret=assertion_secret)
+        return {
+            "Authorization": f"Bearer {internal_secret}",
+            "X-User-Identity-Assertion": assertion,
+        }
 
     try:
         with TestClient(app) as api_client:
             post_res = api_client.post(
                 "/api/v1/repositories/public",
                 json={"url": "https://github.com/acme/hybrid-api"},
+                headers=auth_headers("hybrid-api-user"),
             )
             assert post_res.status_code == 200
             assert post_res.json()["indexing"]["bm25_indexed"] == 1
@@ -624,6 +700,7 @@ def test_api_search_and_disconnect_delete_bm25_index(tmp_path, monkeypatch):
                     "repository_name": "hybrid-api",
                     "query": "compute_hybrid_checksum",
                 },
+                headers=auth_headers("hybrid-api-user"),
             )
             assert search_res.status_code == 200
             items = search_res.json()["results"]
@@ -634,17 +711,22 @@ def test_api_search_and_disconnect_delete_bm25_index(tmp_path, monkeypatch):
             assert 0.0 <= items[0]["distance"] <= 1.0
 
             debug_res = api_client.get("/api/v1/search/debug/hybrid-api")
-            assert debug_res.status_code == 200
-            assert debug_res.json()["count"] == 1
+            assert debug_res.status_code == 404
 
             del_res = api_client.delete("/api/v1/repositories/current")
             assert del_res.status_code == 200
+            fake_clone.delete_repository.assert_called_once_with(
+                "hybrid-api",
+                storage_identity=77,
+            )
             assert bm25.has_index("acme/hybrid-api") is False
             assert indexing_svc.get_repository_profile("acme/hybrid-api") is None
             assert chroma.get_vector_ids(repository_id="acme/hybrid-api") == []
     finally:
         app.dependency_overrides.clear()
+        db.close()
         Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 def test_bge_query_prefix_only_affects_dense_query_and_preserves_raw_bm25_reranker_and_indexing(

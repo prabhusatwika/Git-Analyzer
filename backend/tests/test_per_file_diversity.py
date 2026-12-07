@@ -1,3 +1,4 @@
+import uuid
 from unittest.mock import MagicMock
 
 import chromadb
@@ -411,9 +412,16 @@ def test_search_hybrid_reranker_enabled_bypasses_diversity(monkeypatch):
 
 def test_rag_api_search_default_unchanged_and_repo_isolation_end_to_end(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
 
     from app.api.v1 import search as search_api
+    from app.core.auth import create_user_identity_assertion
+    from app.core.database import Base, get_db
     from app.main import app
+    from app.models.connected_repository import ConnectedRepository
+    from app.models.user import User
 
     monkeypatch.setattr(
         local_embedding_service,
@@ -494,19 +502,63 @@ def test_rag_api_search_default_unchanged_and_repo_isolation_end_to_end(tmp_path
     # Check POST /api/v1/search remains completely unchanged (uncapped by default)
     monkeypatch.setattr(search_api, "service", hybrid)
     monkeypatch.setattr("app.main.init_db", lambda: None)
-    with TestClient(app) as client:
-        api_res = client.post(
-            "/api/v1/search",
-            json={
-                "repository_name": "alice/app",
-                "query": "How does authentication and oauth session handling work?",
-            },
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+    user = User(github_user_id="alice-user", github_username="alice")
+    db.add(user)
+    db.flush()
+    db.add(
+        ConnectedRepository(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            github_repo_id=91001,
+            name="app",
+            full_name="alice/app",
+            is_private=True,
+            default_branch="main",
+            html_url="https://github.com/alice/app",
         )
-        assert api_res.status_code == 200
-        api_items = api_res.json()["results"]
-        assert len(api_items) == 4
-        assert [it["file_path"] for it in api_items] == default_paths
-        assert all("bob_secret" not in it["content"] for it in api_items)
+    )
+    db.commit()
+    internal_secret = "per-file-internal-secret"
+    assertion_secret = "per-file-assertion-secret"
+    monkeypatch.setattr(settings, "INTERNAL_API_SECRET", internal_secret)
+    monkeypatch.setattr(settings, "USER_IDENTITY_ASSERTION_SECRET", assertion_secret)
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    assertion = create_user_identity_assertion("alice-user", secret=assertion_secret)
+    headers = {
+        "Authorization": f"Bearer {internal_secret}",
+        "X-User-Identity-Assertion": assertion,
+    }
+    try:
+        with TestClient(app) as client:
+            api_res = client.post(
+                "/api/v1/search",
+                headers=headers,
+                json={
+                    "repository_name": "alice/app",
+                    "query": "How does authentication and oauth session handling work?",
+                },
+            )
+            assert api_res.status_code == 200
+            api_items = api_res.json()["results"]
+            assert len(api_items) == 4
+            assert [it["file_path"] for it in api_items] == default_paths
+            assert all("bob_secret" not in it["content"] for it in api_items)
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
     # Check RAGService.ask() with real HybridSearchService:
     monkeypatch.setattr(settings, "HYBRID_TOP_K", 4)
@@ -525,8 +577,8 @@ def test_rag_api_search_default_unchanged_and_repo_isolation_end_to_end(tmp_path
     rag.llm_service.generate_answer.return_value = "Grounded answer."
 
     # 1. General NL query enables diversity cap=2 and enforces strict repo isolation
-    nl_res = rag.ask("alice/app", "How are oauth session callbacks handled?")
-    assert observed_calls == [("How are oauth session callbacks handled?", True)]
+    nl_res = rag.ask("alice/app", "How are callback handlers organized in the application?")
+    assert observed_calls == [("How are callback handlers organized in the application?", True)]
     assert nl_res["context_used"] == 4
     nl_prompt = rag.llm_service.generate_answer.call_args.args[0]
     assert "bob_secret" not in nl_prompt

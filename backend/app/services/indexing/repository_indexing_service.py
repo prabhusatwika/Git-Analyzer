@@ -171,10 +171,7 @@ def persist_chunks_in_batches(
         batch = chunks[start : start + vector_upsert_batch_size]
         ids = [str(chunk["id"]) for chunk in batch]
         docs = [chunk["content"] for chunk in batch]
-        metadatas = [
-            ChunkService.build_chroma_metadata(chunk, repository_name)
-            for chunk in batch
-        ]
+        metadatas = [ChunkService.build_chroma_metadata(chunk, repository_name) for chunk in batch]
 
         try:
             embeddings = _generate_batch_vectors(
@@ -246,9 +243,7 @@ class RepositoryIndexingService:
         bm25_service: BM25IndexService | None = None,
     ):
         resolved_emb_batch = (
-            settings.EMBEDDING_BATCH_SIZE
-            if embedding_batch_size is None
-            else embedding_batch_size
+            settings.EMBEDDING_BATCH_SIZE if embedding_batch_size is None else embedding_batch_size
         )
         resolved_upsert_batch = (
             settings.VECTOR_UPSERT_BATCH_SIZE
@@ -386,7 +381,7 @@ class RepositoryIndexingService:
         self,
         repository_name: str,
         repository_id: str | None = None,
-    ) -> None:
+    ) -> bool:
         try:
             if _has_callable_attr(self.chroma_service, "delete_by_repository"):
                 self.chroma_service.delete_by_repository(
@@ -404,9 +399,11 @@ class RepositoryIndexingService:
                 "Deleted embeddings for repository '%s'.",
                 repository_id or repository_name,
             )
+            return True
         except Exception as exc:
-            logger.warning(
+            logger.exception(
                 "Failed deleting embeddings for repository '%s': %s",
                 repository_id or repository_name,
                 exc,
             )
+            return False

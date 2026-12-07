@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 
 import { getGitHubAccessToken, requireAuth } from "@/lib/auth/session";
 import {
-  connectRepository
+  connectRepository,
+  getCurrentRepositoryStatus,
+  getRepositoryStatus,
+  type RepositoryStatusData,
 } from "@/lib/api/repositories";
 import type { ConnectRepositoryPayload } from "@/lib/api/types";
 import {
@@ -85,8 +88,9 @@ export async function connectRepositoryAction(
 ): Promise<ActionResult<Awaited<ReturnType<typeof connectRepository>>>> {
   try {
     const user = await requireAuth();
+    const accessToken = await getGitHubAccessToken();
 
-    const result = await connectRepository(user, payload);
+    const result = await connectRepository(user, payload, accessToken ?? undefined);
 
     revalidatePath("/dashboard");
 
@@ -112,6 +116,38 @@ export async function connectRepositoryAction(
   }
 }
 
+export async function getCurrentRepositoryStatusAction(): Promise<
+  ActionResult<RepositoryStatusData>
+> {
+  try {
+    const user = await requireAuth();
+    const status = await getCurrentRepositoryStatus(user);
+    return { success: true, data: status };
+  } catch (error) {
+    if (error instanceof BackendApiError) {
+      return { success: false, error: error.message };
+    }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to load repository status.",
+    };
+  }
+}
 
-
-
+export async function getRepositoryStatusAction(
+  repositoryId: string,
+): Promise<ActionResult<RepositoryStatusData>> {
+  try {
+    const user = await requireAuth();
+    const status = await getRepositoryStatus(user, repositoryId);
+    return { success: true, data: status };
+  } catch (error) {
+    if (error instanceof BackendApiError) {
+      return { success: false, error: error.message };
+    }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to load repository status.",
+    };
+  }
+}

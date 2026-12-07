@@ -1,8 +1,15 @@
-
 import re
+from dataclasses import dataclass
 
 from app.services.parser.file_parser import SUPPORTED_EXTENSIONS
 from app.services.rag.file_detector import ALL_SPECIAL_FILENAMES, FileDetector
+
+
+@dataclass(frozen=True)
+class QuestionIntentAnalysis:
+    primary_intent: str
+    response_intent: str
+    secondary_intents: tuple[str, ...] = ()
 
 
 class QuestionClassifier:
@@ -19,7 +26,12 @@ class QuestionClassifier:
         ],
         "architecture": [
             "explain the complete architecture",
+            "explain the overall architecture",
             "explain the architecture",
+            "overall architecture",
+            "explain overall architecture",
+            "overall system architecture",
+            "application architecture",
             "system architecture",
             "software architecture",
             "execution flow",
@@ -27,6 +39,10 @@ class QuestionClassifier:
             "how components interact",
             "system design",
             "backend architecture",
+            "how does authentication work",
+            "how does authentication work across the application",
+            "authentication across the application",
+            "how does auth work",
         ],
         "disadvantages": [
             "technical disadvantages",
@@ -64,18 +80,10 @@ class QuestionClassifier:
             "how should i proceed",
             "future development plan",
             "give me a roadmap",
-    "create a roadmap",
-    "suggest a roadmap",
-    "prepare a roadmap",
-    "roadmap for this project",
-    "implementation roadmap",
-    "development roadmap",
-    "step by step plan",
-    "where should i start",
-    "what should i do first",
-    "what are the next steps",
-    "how should i proceed",
-    "future development plan",
+            "create a roadmap",
+            "suggest a roadmap",
+            "prepare a roadmap",
+            "roadmap for this project",
         ],
         "parameters": [
             "what parameters are used",
@@ -143,6 +151,32 @@ class QuestionClassifier:
             "explain this repository",
             "give me a project summary",
             "overall project summary",
+            "explain the folder structure",
+            "folder structure",
+            "directory structure",
+            "file structure",
+            "repository layout",
+            "project structure",
+            "explain the directory structure",
+            "explain the file structure",
+            "explain the repository layout",
+            "explain the repository structure",
+            "repository structure",
+            "codebase structure",
+            "what are the important root-level files",
+            "important root-level files",
+            "root-level files",
+            "root level files",
+            "root files",
+            "top-level files",
+            "files at the root",
+            "files in the root",
+            "explain the purpose of the screens folder",
+            "purpose of the folder",
+            "purpose of the directory",
+            "what does the folder contain",
+            "what does the directory contain",
+            "explain the purpose of the",
         ],
     }
 
@@ -159,10 +193,17 @@ class QuestionClassifier:
     ]
 
     GREETINGS = {
-        "hi", "hii", "hello", "hey", "hiii",
-        "good morning", "good afternoon",
-        "good evening", "how are you",
-        "thanks", "thank you",
+        "hi",
+        "hii",
+        "hello",
+        "hey",
+        "hiii",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "how are you",
+        "thanks",
+        "thank you",
     }
 
     FILE_EXTENSIONS = tuple(sorted(SUPPORTED_EXTENSIONS))
@@ -177,38 +218,174 @@ class QuestionClassifier:
         question = re.sub(r"[^\w./\-\s]", " ", question)
         return re.sub(r"\s+", " ", question).strip()
 
+    @staticmethod
+    def _is_change_impact_question(q: str) -> bool:
+        cues = (
+            "which files would need to be modified",
+            "which files need to be modified",
+            "files would need to be modified",
+            "files need to be modified",
+            "files need to change",
+            "which files must change",
+            "what files should be modified",
+            "what files need to be updated",
+            "safest way to add",
+            "how to add a new",
+            "to add a new",
+            "impact of changing",
+        )
+        return any(cue in q for cue in cues)
+
+    @staticmethod
+    def _is_yes_no_verification_question(q: str) -> bool:
+        binary_starters = (
+            "is ",
+            "are ",
+            "does ",
+            "do ",
+            "can ",
+            "could ",
+            "has ",
+            "have ",
+            "was ",
+            "were ",
+            "will ",
+            "should ",
+        )
+        if q.startswith(binary_starters):
+            return True
+        binary_cues = (
+            " or loaded from ",
+            " or pre-trained",
+            " or pretrained",
+            " or stored ",
+            "does it evaluate",
+            "does this project implement",
+            "are there ",
+            "is there ",
+        )
+        return any(cue in q for cue in binary_cues)
+
+    @staticmethod
+    def _is_data_flow_question(q: str) -> bool:
+        cues = (
+            "trace the",
+            "end-to-end flow",
+            "end to end flow",
+            "data flow",
+            "execution flow",
+            "transformed before",
+            "before being passed",
+            "originate",
+            "flow from",
+        )
+        if any(cue in q for cue in cues):
+            return True
+        return "how is " in q and ("transformed" in q or "processed" in q or "passed" in q)
+
+    @staticmethod
+    def _is_debugging_question(q: str) -> bool:
+        cues = (
+            "why might",
+            "why does",
+            "why is",
+            "what could cause",
+            "stops working",
+            "stop working",
+            "which files should be inspected if",
+            "what happens if",
+            "request fail",
+            "fails in",
+            "missing chart data",
+            "always returns neutral",
+        )
+        return any(cue in q for cue in cues)
+
+    @staticmethod
+    def _is_code_navigation_question(q: str) -> bool:
+        cues = (
+            "where is ",
+            "which file handles",
+            "which files handle",
+            "which component renders",
+            "which components render",
+            "which router exposes",
+            "which backend service",
+            "which service ",
+            "where are ",
+        )
+        return any(cue in q for cue in cues)
+
+    @staticmethod
+    def _is_ml_question(q: str) -> bool:
+        cues = (
+            "machine learning",
+            "ml ",
+            "prediction model",
+            "randomforest",
+            "trained",
+            "confidence score",
+            "model accuracy",
+            "rmse",
+            "r2",
+            "feature",
+            "prediction",
+        )
+        return any(cue in q for cue in cues)
+
+    @staticmethod
+    def _is_dependency_question(q: str) -> bool:
+        cues = (
+            "dependencies exist",
+            "depend on",
+            "dependency injection",
+            "circular depend",
+            "delegates to",
+            "which modules call",
+        )
+        return any(cue in q for cue in cues)
+
+    @staticmethod
+    def _is_explicit_parameters_question(q: str) -> bool:
+        explicit_param_cues = (
+            "what parameters",
+            "which parameters",
+            "parameter",
+            "hyperparameter",
+            "input parameter",
+            "function argument",
+            "what inputs are used",
+            "what exact features",
+            "what features are passed",
+            "features used by",
+            "features used in",
+            "features passed to",
+            "features passed into",
+            "features extracted for",
+            "model input features",
+            "target variable",
+        )
+        return any(cue in q for cue in explicit_param_cues)
+
     def _detect_specific_intent(self, question: str):
         q = self._normalize(question)
 
-        # Model features are different from application features.
-        model_terms = (
-            "prediction model",
-            "machine learning model",
-            "ml model",
-            "model input",
-            "model features",
-            "features used by the model",
-            "features used in the model",
-            "features passed to the model",
-            "features passed into the model",
-            "features extracted for prediction",
-        )
+        if self._is_change_impact_question(q):
+            return None
 
-        if any(term in q for term in model_terms):
-            return "parameters"
+        if self._is_debugging_question(q):
+            return "debugging"
 
-        if "feature" in q and any(
-            term in q for term in (
-                "prediction", "model", "training",
-                "input", "historical data",
-            )
+        if (
+            self._is_yes_no_verification_question(q)
+            and not self._is_explicit_parameters_question(q)
         ):
-            return "parameters"
+            return None
 
-        if any(term in q for term in (
-            "parameter", "hyperparameter",
-            "input parameter", "function argument",
-        )):
+        if self._is_data_flow_question(q):
+            return None
+
+        if self._is_explicit_parameters_question(q):
             return "parameters"
 
         if "limitation" in q or "limitations" in q:
@@ -216,7 +393,65 @@ class QuestionClassifier:
 
         return None
 
+    def _detect_response_intent(
+        self, question: str, primary_intent: str
+    ) -> tuple[str, tuple[str, ...]]:
+        q = self._normalize(question)
+        secondary: list[str] = []
+
+        if self._is_ml_question(q):
+            secondary.append("machine_learning_explanation")
+        if self._is_dependency_question(q):
+            secondary.append("architecture_dependency")
+        if "endpoint" in q or "/api/" in q or "router" in q:
+            secondary.append("api_explanation")
+
+        if primary_intent == "conversation":
+            return "conversation", ()
+        if primary_intent == "debugging" or self._is_debugging_question(q):
+            return "debugging", tuple(dict.fromkeys(secondary))
+        if self._is_change_impact_question(q):
+            return "change_impact", tuple(dict.fromkeys(secondary))
+        if self._is_yes_no_verification_question(q):
+            return "yes_no_verification", tuple(dict.fromkeys(secondary))
+        if self._is_data_flow_question(q):
+            return "data_flow_trace", tuple(dict.fromkeys(secondary))
+        if primary_intent == "parameters":
+            return "parameters", tuple(dict.fromkeys(secondary))
+        if self._is_code_navigation_question(q):
+            return "code_navigation", tuple(dict.fromkeys(secondary))
+        if self._is_dependency_question(q):
+            return "architecture_dependency", tuple(dict.fromkeys(secondary))
+        if self._is_ml_question(q) and primary_intent in ("code", "file"):
+            return "machine_learning_explanation", tuple(dict.fromkeys(secondary))
+        analysis_intents = (
+            "repository",
+            "technology",
+            "architecture",
+            "disadvantages",
+            "improvements",
+            "roadmap",
+            "features",
+        )
+        if primary_intent in analysis_intents:
+            return primary_intent, tuple(dict.fromkeys(secondary))
+        if "compare" in q or "versus" in q or " vs " in q:
+            return "comparison", tuple(dict.fromkeys(secondary))
+        return primary_intent, tuple(dict.fromkeys(secondary))
+
+    def analyze(self, question: str) -> QuestionIntentAnalysis:
+        primary_intent = self._classify_primary(question)
+        response_intent, secondary_intents = self._detect_response_intent(question, primary_intent)
+        return QuestionIntentAnalysis(
+            primary_intent=primary_intent,
+            response_intent=response_intent,
+            secondary_intents=secondary_intents,
+        )
+
     def classify(self, question: str) -> str:
+        return self.analyze(question).primary_intent
+
+    def _classify_primary(self, question: str) -> str:
         q = self._normalize(question)
 
         if not q:

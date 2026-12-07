@@ -5,6 +5,7 @@ import {
   GitPullRequest,
   LayoutDashboard,
   MessageSquareText,
+  Network,
   Settings,
 } from "lucide-react";
 
@@ -18,11 +19,12 @@ export interface DashboardNavItem {
 export const DASHBOARD_NAV_ITEMS: DashboardNavItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Repositories", href: "/dashboard#repositories", icon: GitBranch },
+  { label: "Architecture", href: "/dashboard/architecture", icon: Network },
   {
-  label: "AI Chat",
-  href: "/dashboard/ai-chat",
-  icon: MessageSquareText,
-},
+    label: "AI Chat",
+    href: "/dashboard/ai-chat",
+    icon: MessageSquareText,
+  },
   { label: "Settings", href: "/dashboard#settings", icon: Settings, disabled: true },
 ];
 

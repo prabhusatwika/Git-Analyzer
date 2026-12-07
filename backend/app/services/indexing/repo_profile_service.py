@@ -115,6 +115,9 @@ _JS_FRAMEWORK_PACKAGES: dict[str, tuple[str, str]] = {
     "jest": ("Jest", "testing"),
     "@playwright/test": ("Playwright", "testing"),
     "cypress": ("Cypress", "testing"),
+}
+
+_JS_TECH_PACKAGES: dict[str, tuple[str, str]] = {
     "vite": ("Vite", "build_tool"),
     "webpack": ("Webpack", "build_tool"),
     "eslint": ("ESLint", "linter"),
@@ -168,34 +171,80 @@ _RUST_FRAMEWORK_PACKAGES: dict[str, tuple[str, str]] = {
     "diesel": ("Diesel", "orm"),
 }
 
-_JAVA_FRAMEWORK_MARKERS: tuple[tuple[str, str, str], ...] = (
-    ("spring-boot", "Spring Boot", "backend_framework"),
-    ("io.quarkus", "Quarkus", "backend_framework"),
-    ("io.micronaut", "Micronaut", "backend_framework"),
-    ("org.hibernate", "Hibernate", "orm"),
-    ("org.junit", "JUnit", "testing"),
+_COMPOSE_DB_IMAGE_EXACT: dict[str, str] = {
+    "postgres": "PostgreSQL",
+    "postgresql": "PostgreSQL",
+    "postgis": "PostgreSQL",
+    "pgvector": "PostgreSQL",
+    "timescaledb": "PostgreSQL",
+    "timescaledb-ha": "PostgreSQL",
+    "redis": "Redis",
+    "redis-stack": "Redis",
+    "redis-stack-server": "Redis",
+    "mongo": "MongoDB",
+    "mongodb": "MongoDB",
+    "mongodb-community-server": "MongoDB",
+    "mysql": "MySQL",
+    "mysql-server": "MySQL",
+    "mariadb": "MariaDB",
+    "chroma": "ChromaDB",
+    "chromadb": "ChromaDB",
+    "qdrant": "Qdrant",
+    "sqlite": "SQLite",
+}
+
+_COMPOSE_NON_DB_SUFFIXES = (
+    "-exporter",
+    "-commander",
+    "-express",
+    "-admin",
+    "-ui",
+    "-client",
+    "-proxy",
+    "-backup",
+    "-monitor",
+    "-operator",
+    "-cli",
 )
 
-_JAVA_DB_MARKERS: tuple[tuple[str, str], ...] = (
-    ("postgresql", "PostgreSQL"),
-    ("mysql-connector", "MySQL"),
-    ("sqlite-jdbc", "SQLite"),
-    ("mongodb-driver", "MongoDB"),
-    ("jedis", "Redis"),
-    ("lettuce-core", "Redis"),
-)
 
-_COMPOSE_DB_IMAGES: tuple[tuple[str, str], ...] = (
-    ("postgres", "PostgreSQL"),
-    ("pgvector/pgvector", "PostgreSQL"),
-    ("redis", "Redis"),
-    ("mongo", "MongoDB"),
-    ("mysql", "MySQL"),
-    ("mariadb", "MariaDB"),
-    ("chromadb/chroma", "ChromaDB"),
-    ("qdrant/qdrant", "Qdrant"),
-    ("sqlite", "SQLite"),
-)
+def _match_java_framework(coord_low: str) -> tuple[str, str] | None:
+    group, _, artifact = coord_low.partition(":")
+    if not group or not artifact:
+        return None
+    if group == "org.springframework.boot" and (
+        artifact == "spring-boot" or artifact.startswith("spring-boot-")
+    ):
+        return ("Spring Boot", "backend_framework")
+    if group == "io.quarkus" or group.startswith("io.quarkus."):
+        return ("Quarkus", "backend_framework")
+    if group == "io.micronaut" or group.startswith("io.micronaut."):
+        return ("Micronaut", "backend_framework")
+    if group == "org.hibernate" or group.startswith("org.hibernate."):
+        return ("Hibernate", "orm")
+    if group in {"org.junit", "junit"} or group.startswith("org.junit."):
+        return ("JUnit", "testing")
+    return None
+
+
+def _match_java_database(coord_low: str) -> str | None:
+    group, _, artifact = coord_low.partition(":")
+    if (group == "org.postgresql" and artifact.startswith("postgresql")) or (
+        coord_low == "postgresql:postgresql"
+    ):
+        return "PostgreSQL"
+    if group in {"com.mysql", "mysql"} and artifact.startswith("mysql-connector"):
+        return "MySQL"
+    if group == "org.xerial" and artifact == "sqlite-jdbc":
+        return "SQLite"
+    if group == "org.mongodb" and artifact.startswith("mongodb-driver"):
+        return "MongoDB"
+    if (group == "redis.clients" and artifact == "jedis") or (
+        group == "io.lettuce" and artifact == "lettuce-core"
+    ):
+        return "Redis"
+    return None
+
 
 _IMPORTANT_FILENAMES = {
     "readme.md",
@@ -303,13 +352,19 @@ class _EvidenceAccumulator:
         self._items: dict[str, tuple[str, list[EvidenceItem], set[tuple[str, str]]]] = {}
 
     def add(self, name: str, category: str, source: str, detail: str) -> None:
-        if name not in self._items:
-            self._items[name] = (category, [], set())
-        _, ev_list, seen = self._items[name]
-        key = (source, detail)
+        clean_name = name.strip()
+        clean_cat = category.strip()
+        clean_source = source.strip()
+        clean_detail = detail.strip()
+        if not clean_name or not clean_cat or not clean_source or not clean_detail:
+            return
+        if clean_name not in self._items:
+            self._items[clean_name] = (clean_cat, [], set())
+        _, ev_list, seen = self._items[clean_name]
+        key = (clean_source, clean_detail)
         if key not in seen and len(ev_list) < 8:
             seen.add(key)
-            ev_list.append(EvidenceItem(source=source, detail=detail))
+            ev_list.append(EvidenceItem(source=clean_source, detail=clean_detail))
 
     def to_sorted_list(self) -> list[DetectedTechnology]:
         return [
@@ -318,6 +373,7 @@ class _EvidenceAccumulator:
                 self._items.items(),
                 key=lambda item: item[0].lower(),
             )
+            if ev_list
         ]
 
 
@@ -343,9 +399,7 @@ class RepositoryProfileService:
             else max_file_size_bytes
         )
         self.max_total_bytes = (
-            settings.INDEX_MAX_TOTAL_BYTES
-            if max_total_bytes is None
-            else max_total_bytes
+            settings.INDEX_MAX_TOTAL_BYTES if max_total_bytes is None else max_total_bytes
         )
         self.max_tree_depth = max(1, int(max_tree_depth))
         self.max_tree_nodes = max(10, int(max_tree_nodes))
@@ -383,7 +437,7 @@ class RepositoryProfileService:
         repo_dir = self.get_profile_path(repository_id).parent
         if not repo_dir.exists():
             return False
-        shutil.rmtree(repo_dir, ignore_errors=True)
+        shutil.rmtree(repo_dir)
         return True
 
     def generate_and_save_profile(
@@ -563,14 +617,19 @@ class RepositoryProfileService:
         package_managers: set[str],
         warnings: list[str],
         js_entry_candidates: list[tuple[str, str, str]],
+        malformed_manifests: set[str] | None = None,
     ) -> None:
         try:
             data = json.loads(text)
         except json.JSONDecodeError as exc:
             warnings.append(f"Malformed JSON in '{rel_path}': {exc.msg}")
+            if malformed_manifests is not None:
+                malformed_manifests.add(rel_path)
             return
         if not isinstance(data, dict):
             warnings.append(f"Unexpected non-object JSON in '{rel_path}'.")
+            if malformed_manifests is not None:
+                malformed_manifests.add(rel_path)
             return
 
         pm = "npm"
@@ -994,19 +1053,26 @@ class RepositoryProfileService:
             if not m:
                 continue
             image_val = m.group(1).lower()
-            image_repo = image_val.split(":", 1)[0]
-            for marker, db_name in _COMPOSE_DB_IMAGES:
-                if (
-                    image_repo == marker
-                    or image_repo.endswith(f"/{marker}")
-                    or image_repo.startswith(f"{marker}-")
-                ):
-                    databases.add(
-                        db_name,
-                        "database",
-                        rel_path,
-                        f"docker-compose image '{image_val}'",
-                    )
+            image_repo = image_val.split(":", 1)[0].split("@", 1)[0]
+            repo_leaf = image_repo.rsplit("/", 1)[-1]
+            if repo_leaf.endswith(_COMPOSE_NON_DB_SUFFIXES):
+                continue
+            db_name = _COMPOSE_DB_IMAGE_EXACT.get(repo_leaf)
+            if db_name is None:
+                # Handle official versioned variants such as postgres-alpine without catching tools
+                for marker, candidate_db in _COMPOSE_DB_IMAGE_EXACT.items():
+                    if repo_leaf.startswith(f"{marker}-") and any(
+                        tok in repo_leaf for tok in ("alpine", "bookworm", "bullseye", "debian")
+                    ):
+                        db_name = candidate_db
+                        break
+            if db_name is not None:
+                databases.add(
+                    db_name,
+                    "database",
+                    rel_path,
+                    f"docker-compose image '{image_val}'",
+                )
 
     def _extract_readme_summary(
         self,
@@ -1099,9 +1165,15 @@ class RepositoryProfileService:
         js_entry_candidates: list[tuple[str, str, str]],
         chunks: list[dict] | None,
         warnings: list[str],
+        *,
+        deps: list[DependencyEntry] | None = None,
+        has_nextjs: bool = False,
     ) -> list[EntryPointInfo]:
         file_map = {f.relative_path: f for f in files}
         found: dict[str, EntryPointInfo] = {}
+        has_django_dep = any(
+            d.ecosystem == "python" and _normalize_py_name(d.name) == "django" for d in (deps or [])
+        )
 
         def _add(path: str, kind: str, reason: str, symbol: str | None = None) -> None:
             if path not in found:
@@ -1155,7 +1227,16 @@ class RepositoryProfileService:
                 kind, reason = _STATIC_ENTRY_FILENAMES[lower_name]
                 if finfo.extension == ".py" and rel not in found:
                     snippet = self._safe_read_text(finfo.path, rel, warnings) or ""
-                    if fastapi_re.search(snippet):
+                    if lower_name == "manage.py":
+                        has_django_code = (
+                            has_django_dep
+                            or "django" in snippet.lower()
+                            or "DJANGO_SETTINGS_MODULE" in snippet
+                        )
+                        if not has_django_code:
+                            kind = "cli_or_runner"
+                            reason = "Python management script"
+                    elif fastapi_re.search(snippet):
                         reason = "FastAPI application entry point"
                         kind = "api_server"
                     elif flask_re.search(snippet):
@@ -1190,12 +1271,13 @@ class RepositoryProfileService:
                 "src/server.js",
                 "public/index.php",
             }:
-                kind = (
-                    "web_entrypoint"
-                    if "layout" in lower_name or "page" in lower_name
-                    else "application_entry"
-                )
-                _add(rel, kind, f"Standard entry-point file '{finfo.path.name}'")
+                is_web_root = "layout" in lower_name or "page" in lower_name
+                kind = "web_entrypoint" if is_web_root else "application_entry"
+                if is_web_root and has_nextjs:
+                    reason = f"Next.js root entry-point file '{finfo.path.name}'"
+                else:
+                    reason = f"Standard entry-point file '{finfo.path.name}'"
+                _add(rel, kind, reason)
                 continue
 
             if re.match(r"^(?:.*[/])?cmd/[^/]+/main\.go$", lower_rel):
@@ -1210,10 +1292,13 @@ class RepositoryProfileService:
         files: list[ParsedFileInfo],
         deps: list[DependencyEntry],
         warnings: list[str],
+        *,
+        malformed_manifests: set[str] | None = None,
     ) -> tuple[list[DetectedTechnology], list[DetectedTechnology], list[DetectedTechnology]]:
         frameworks = _EvidenceAccumulator()
         technologies = _EvidenceAccumulator()
         databases = _EvidenceAccumulator()
+        malformed = malformed_manifests or set()
 
         # Dependency-backed detection (strict exact / normalized matching)
         for dep in deps:
@@ -1235,6 +1320,9 @@ class RepositoryProfileService:
                 if pkg_low in _JS_FRAMEWORK_PACKAGES:
                     cname, ctype = _JS_FRAMEWORK_PACKAGES[pkg_low]
                     frameworks.add(cname, ctype, src, f"npm dependency '{dep.name}'")
+                if pkg_low in _JS_TECH_PACKAGES:
+                    cname, ctype = _JS_TECH_PACKAGES[pkg_low]
+                    technologies.add(cname, ctype, src, f"npm dependency '{dep.name}'")
                 if pkg_low in _JS_DB_PACKAGES:
                     db_name = _JS_DB_PACKAGES[pkg_low]
                     databases.add(db_name, "database", src, f"npm driver/client '{dep.name}'")
@@ -1255,12 +1343,13 @@ class RepositoryProfileService:
 
             elif dep.ecosystem == "java":
                 coord_low = dep.name.lower()
-                for marker, cname, ctype in _JAVA_FRAMEWORK_MARKERS:
-                    if marker in coord_low:
-                        frameworks.add(cname, ctype, src, f"JVM dependency '{dep.name}'")
-                for marker, db_name in _JAVA_DB_MARKERS:
-                    if marker in coord_low:
-                        databases.add(db_name, "database", src, f"JVM driver '{dep.name}'")
+                java_fw = _match_java_framework(coord_low)
+                if java_fw is not None:
+                    cname, ctype = java_fw
+                    frameworks.add(cname, ctype, src, f"JVM dependency '{dep.name}'")
+                java_db = _match_java_database(coord_low)
+                if java_db is not None:
+                    databases.add(java_db, "database", src, f"JVM driver '{dep.name}'")
 
             elif dep.ecosystem == "php":
                 if dep.name == "laravel/framework":
@@ -1284,7 +1373,7 @@ class RepositoryProfileService:
                 elif dep.name == "sinatra":
                     frameworks.add("Sinatra", "backend_framework", src, "Gemfile 'sinatra'")
 
-        # File- and infrastructure-backed detection
+        # File- and infrastructure-backed detection (ignore test fixtures under test dirs)
         sql_files: list[str] = []
         ts_files: list[str] = []
         dockerfiles: list[str] = []
@@ -1293,6 +1382,8 @@ class RepositoryProfileService:
 
         for finfo in files:
             rel = finfo.relative_path
+            if _is_test_path(rel):
+                continue
             lower_name = finfo.path.name.lower()
 
             if (
@@ -1311,13 +1402,14 @@ class RepositoryProfileService:
                 text = self._safe_read_text(finfo.path, rel, warnings)
                 if text:
                     self._detect_compose_databases(rel, text, databases)
-            elif (
-                rel.lower().startswith(".github/workflows/")
-                and finfo.extension in {".yml", ".yaml"}
-            ):
+            elif rel.lower().startswith(".github/workflows/") and finfo.extension in {
+                ".yml",
+                ".yaml",
+            }:
                 gh_workflows.append(rel)
             elif lower_name == "package.json":
-                technologies.add("Node.js", "runtime", rel, "package.json manifest")
+                if rel not in malformed:
+                    technologies.add("Node.js", "runtime", rel, "package.json manifest")
             elif lower_name == "tsconfig.json":
                 technologies.add(
                     "TypeScript",
@@ -1330,9 +1422,7 @@ class RepositoryProfileService:
             elif lower_name.startswith("next.config."):
                 frameworks.add("Next.js", "fullstack_framework", rel, f"Next.js config '{rel}'")
             elif lower_name.startswith("tailwind.config."):
-                frameworks.add(
-                    "Tailwind CSS", "css_framework", rel, f"Tailwind config '{rel}'"
-                )
+                frameworks.add("Tailwind CSS", "css_framework", rel, f"Tailwind config '{rel}'")
 
             if finfo.extension == ".sql":
                 sql_files.append(rel)
@@ -1449,14 +1539,18 @@ class RepositoryProfileService:
         deps: list[DependencyEntry] = []
         package_managers: set[str] = set()
         js_entry_candidates: list[tuple[str, str, str]] = []
+        malformed_manifests: set[str] = set()
 
         manifest_targets: list[tuple[str, Path]] = [
             (f.relative_path, f.path)
             for f in files
             if f.category in {"configuration", "infrastructure"}
+            and not _is_test_path(f.relative_path)
         ]
         extra_manifests = self._discover_extra_manifests(repository, files)
         for rel_extra, path_extra in sorted(extra_manifests.items()):
+            if _is_test_path(rel_extra):
+                continue
             manifest_targets.append((rel_extra, path_extra))
             if rel_extra not in config_files:
                 config_files.append(rel_extra)
@@ -1467,7 +1561,13 @@ class RepositoryProfileService:
                 text = self._safe_read_text(full_path, rel_path, warnings)
                 if text is not None:
                     self._parse_package_json(
-                        rel_path, text, deps, package_managers, warnings, js_entry_candidates
+                        rel_path,
+                        text,
+                        deps,
+                        package_managers,
+                        warnings,
+                        js_entry_candidates,
+                        malformed_manifests=malformed_manifests,
                     )
             elif fname_low == "requirements.txt" or (
                 fname_low.startswith(("requirements-", "requirements_"))
@@ -1523,7 +1623,9 @@ class RepositoryProfileService:
             files,
             unique_deps,
             warnings,
+            malformed_manifests=malformed_manifests,
         )
+        has_nextjs = any(fw.name.lower() == "next.js" for fw in frameworks)
         directory_tree = self._build_directory_tree(files)
         entry_points = self._detect_entry_points(
             repository,
@@ -1531,6 +1633,8 @@ class RepositoryProfileService:
             js_entry_candidates,
             chunks,
             warnings,
+            deps=unique_deps,
+            has_nextjs=has_nextjs,
         )
         readme_summary = self._extract_readme_summary(repository, doc_infos, warnings)
 

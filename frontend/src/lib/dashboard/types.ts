@@ -14,6 +14,12 @@ export interface ConnectedRepository {
   isPrivate: boolean;
   htmlUrl: string;
   connectedAt?: string;
+  status?: string;
+  stage?: string | null;
+  progressPct?: number;
+  errorMessage?: string | null;
+  indexingStartedAt?: string | null;
+  indexingCompletedAt?: string | null;
 }
 
 export interface RepositoryStats {

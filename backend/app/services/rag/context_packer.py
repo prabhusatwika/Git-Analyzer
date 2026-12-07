@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from app.services.rag.file_detector import normalize_repo_path
@@ -30,6 +30,31 @@ class PackedContextUnit:
 
 
 @dataclass(frozen=True)
+class FileOmissionSummary:
+    file_path: str
+    repository_id: str = ""
+    total_candidate_chunks: int = 0
+    retained_chunks: int = 0
+    omitted_chunks: int = 0
+    shown_line_ranges: tuple[tuple[int, int], ...] = ()
+    omitted_line_ranges: tuple[tuple[int, int], ...] = ()
+    unranged_omitted_count: int = 0
+    all_chunks_omitted: bool = False
+    has_inline_truncation: bool = False
+    is_priority: bool = False
+
+
+@dataclass(frozen=True)
+class PackingExclusionRecord:
+    file_path: str
+    chunk_id: str
+    rank: int
+    char_count: int
+    # Reason: "budget" | "unit_size_limit" | "duplicate" | "merged" | "invalid_metadata" | "empty"
+    reason: str
+
+
+@dataclass(frozen=True)
 class PackedContextResult:
     units: tuple[PackedContextUnit, ...]
     formatted_context: str
@@ -43,6 +68,11 @@ class PackedContextResult:
     merged_count: int
     dropped_budget_count: int
     truncated_unit_count: int
+    omitted_files: tuple[FileOmissionSummary, ...] = ()
+    omitted_file_ranges: dict[tuple[str, str], tuple[tuple[int, int], ...]] = field(
+        default_factory=dict
+    )
+    exclusion_records: tuple[PackingExclusionRecord, ...] = ()
 
 
 def _coerce_positive_int(value: Any) -> int | None:
@@ -348,6 +378,58 @@ def _priority_unit_sort_key(
     return (tier, sub_rank, unit.rank, merged_idx)
 
 
+def _extract_omitted_tail_unit(
+    *,
+    original_unit: PackedContextUnit,
+    kept_unit: PackedContextUnit,
+) -> PackedContextUnit | None:
+    """Build a non-overlapping tail unit for lines omitted when truncating original_unit."""
+    if not kept_unit.truncated or kept_unit.content.endswith(" ...[truncated]"):
+        return None
+    orig_lines = original_unit.content.splitlines()
+    kept_lines = kept_unit.content.splitlines()
+    kept_count = len(kept_lines)
+    if kept_count <= 0 or kept_count >= len(orig_lines):
+        return None
+    tail_lines = orig_lines[kept_count:]
+    if not any(line.strip() for line in tail_lines):
+        return None
+
+    has_exact_line_map = (
+        original_unit.start_line is not None
+        and original_unit.end_line is not None
+        and len(orig_lines) == (original_unit.end_line - original_unit.start_line + 1)
+    )
+    if (
+        has_exact_line_map
+        and original_unit.start_line is not None
+        and original_unit.end_line is not None
+    ):
+        tail_start: int | None = original_unit.start_line + kept_count
+        tail_end: int | None = original_unit.end_line
+    else:
+        tail_start = None
+        tail_end = None
+
+    return PackedContextUnit(
+        file_path=original_unit.file_path,
+        language=original_unit.language,
+        repository_id=original_unit.repository_id,
+        start_line=tail_start,
+        end_line=tail_end,
+        symbol_name=original_unit.symbol_name,
+        chunk_type=original_unit.chunk_type,
+        content="\n".join(tail_lines),
+        rank=original_unit.rank,
+        chunk_index=original_unit.chunk_index,
+        merged_chunk_count=1,
+        source_chunk_ids=original_unit.source_chunk_ids,
+        truncated=False,
+        omitted_start_line=None,
+        omitted_end_line=None,
+    )
+
+
 def _pack_non_priority_units(
     *,
     merged_units: list[PackedContextUnit],
@@ -366,45 +448,135 @@ def _pack_non_priority_units(
                 used += cost
         return selected_units
 
-    pass1_file_cap = max(1, remaining_budget // min(len(distinct_files), 4))
+    pass1_file_cap = max(1, remaining_budget // min(len(distinct_files), 8))
+    stage1_unit_cap = (
+        max(900, remaining_budget // min(len(distinct_files), 9))
+        if len(distinct_files) >= 4 and remaining_budget >= 2400
+        else remaining_budget
+    )
+    chosen_units: dict[int, PackedContextUnit] = {}
+    omitted_tails: dict[int, PackedContextUnit] = {}
+    chosen_tails: dict[int, PackedContextUnit] = {}
     selected_indices: list[int] = []
     selected_set: set[int] = set()
     file_chars: dict[tuple[Any, ...], int] = {}
     file_counts: dict[tuple[Any, ...], int] = {}
     used = 0
 
-    # Pass 1: preserve rank order while ensuring no single file monopolizes budget.
+    # Stage 1: preserve rank order while ensuring early large chunks do not
+    # monopolize the budget and later unrepresented files can fit.
     for idx, u in enumerate(merged_units):
         fkey = _unit_file_bucket(u, idx)
-        rendered = format_context_unit(len(selected_indices) + 1, u)
+        is_first_for_file = file_counts.get(fkey, 0) == 0
+        next_pos = len(selected_indices) + 1
+        candidate_unit = u
+        rendered = format_context_unit(next_pos, candidate_unit)
         cost = len(rendered) + (1 if selected_indices else 0)
+
+        if is_first_for_file and cost > stage1_unit_cap:
+            trimmed = _truncate_unit_to_budget(
+                index=next_pos,
+                unit=u,
+                budget_chars=stage1_unit_cap - (1 if selected_indices else 0),
+            )
+            if trimmed is not None:
+                candidate_unit = trimmed
+                rendered = format_context_unit(next_pos, candidate_unit)
+                cost = len(rendered) + (1 if selected_indices else 0)
+
         if used + cost > remaining_budget:
-            continue
-        if file_counts.get(fkey, 0) == 0 or (
-            file_chars.get(fkey, 0) + cost <= pass1_file_cap
-        ):
+            rem = remaining_budget - used - (1 if selected_indices else 0)
+            if is_first_for_file and rem >= 300:
+                trimmed_rem = _truncate_unit_to_budget(
+                    index=next_pos,
+                    unit=u,
+                    budget_chars=rem,
+                )
+                if trimmed_rem is not None:
+                    candidate_unit = trimmed_rem
+                    rendered = format_context_unit(next_pos, candidate_unit)
+                    cost = len(rendered) + (1 if selected_indices else 0)
+            if used + cost > remaining_budget:
+                continue
+
+        if is_first_for_file or (file_chars.get(fkey, 0) + cost <= pass1_file_cap):
+            chosen_units[idx] = candidate_unit
+            if candidate_unit is not u:
+                tail_unit = _extract_omitted_tail_unit(
+                    original_unit=u,
+                    kept_unit=candidate_unit,
+                )
+                if tail_unit is not None:
+                    omitted_tails[idx] = tail_unit
             selected_indices.append(idx)
             selected_set.add(idx)
             file_counts[fkey] = file_counts.get(fkey, 0) + 1
             file_chars[fkey] = file_chars.get(fkey, 0) + cost
             used += cost
 
-    # Pass 2: backfill any remaining budget in exact retrieval rank order.
+    # Stage 2: backfill any remaining budget in exact retrieval rank order,
+    # including omitted tails of Stage-1 truncated units and additional chunks.
     for idx, u in enumerate(merged_units):
         if idx in selected_set:
+            if idx in omitted_tails:
+                tail = omitted_tails[idx]
+                next_pos = len(selected_indices) + len(chosen_tails) + 1
+                rendered = format_context_unit(next_pos, tail)
+                cost = len(rendered) + 1
+                tail_candidate: PackedContextUnit | None = None
+                if used + cost <= remaining_budget:
+                    tail_candidate = tail
+                else:
+                    rem = remaining_budget - used - 1
+                    if rem >= 300:
+                        trimmed_tail = _truncate_unit_to_budget(
+                            index=next_pos,
+                            unit=tail,
+                            budget_chars=rem,
+                        )
+                        if trimmed_tail is not None:
+                            rendered_trimmed = format_context_unit(next_pos, trimmed_tail)
+                            cost = len(rendered_trimmed) + 1
+                            if used + cost <= remaining_budget:
+                                tail_candidate = trimmed_tail
+                if tail_candidate is not None:
+                    chosen_tails[idx] = tail_candidate
+                    used += cost
+                    head = chosen_units[idx]
+                    chosen_units[idx] = PackedContextUnit(
+                        file_path=head.file_path,
+                        language=head.language,
+                        repository_id=head.repository_id,
+                        start_line=head.start_line,
+                        end_line=head.end_line,
+                        symbol_name=head.symbol_name,
+                        chunk_type=head.chunk_type,
+                        content=head.content,
+                        rank=head.rank,
+                        chunk_index=head.chunk_index,
+                        merged_chunk_count=head.merged_chunk_count,
+                        source_chunk_ids=head.source_chunk_ids,
+                        truncated=False,
+                        omitted_start_line=None,
+                        omitted_end_line=None,
+                    )
             continue
-        rendered = format_context_unit(len(selected_indices) + 1, u)
-        cost = len(rendered) + (1 if selected_indices else 0)
+        next_pos = len(selected_indices) + len(chosen_tails) + 1
+        rendered = format_context_unit(next_pos, u)
+        cost = len(rendered) + (1 if (selected_indices or chosen_tails) else 0)
         if used + cost <= remaining_budget:
+            chosen_units[idx] = u
             selected_indices.append(idx)
             selected_set.add(idx)
             used += cost
 
-    selected_units = [merged_units[i] for i in sorted(selected_indices)]
+    selected_units = []
+    for i in sorted(selected_indices):
+        selected_units.append(chosen_units[i])
+        if i in chosen_tails:
+            selected_units.append(chosen_tails[i])
     while selected_units:
-        trial = "\n".join(
-            format_context_unit(i, u) for i, u in enumerate(selected_units, start=1)
-        )
+        trial = "\n".join(format_context_unit(i, u) for i, u in enumerate(selected_units, start=1))
         if len(trial) <= remaining_budget:
             break
         selected_units.pop()
@@ -465,10 +637,7 @@ def _pack_priority_aware_units(
     # Precompute total formatted size per priority bucket so multi-file fairness
     # only truncates an oversized first unit to the extent needed by peer priority files.
     bucket_total_costs: dict[tuple[Any, ...], int] = {
-        fkey: sum(
-            len(format_context_unit(i + 1, merged_units[idx]))
-            for i, idx in enumerate(idxs)
-        )
+        fkey: sum(len(format_context_unit(i + 1, merged_units[idx])) for i, idx in enumerate(idxs))
         for fkey, idxs in prio_buckets.items()
     }
 
@@ -526,9 +695,7 @@ def _pack_priority_aware_units(
                 ):
                     if file_counts.get(fkey, 0) == 0:
                         max_for_first = (
-                            fair_room_for_first
-                            if len(bucket_keys) >= 2
-                            else priority_budget - used
+                            fair_room_for_first if len(bucket_keys) >= 2 else priority_budget - used
                         )
                         avail_for_file = min(
                             priority_budget - used,
@@ -577,12 +744,8 @@ def _pack_priority_aware_units(
     # Secondary Pass 1 & 2: fill remaining budget (>= 35% when priority used <= 65%).
     if secondary_indices and used < remaining_budget:
         secondary_remaining = remaining_budget - used
-        sec_buckets = {
-            _unit_file_bucket(merged_units[idx], idx) for idx in secondary_indices
-        }
-        pass1_sec_cap = max(
-            1, secondary_remaining // min(max(1, len(sec_buckets)), 4)
-        )
+        sec_buckets = {_unit_file_bucket(merged_units[idx], idx) for idx in secondary_indices}
+        pass1_sec_cap = max(1, secondary_remaining // min(max(1, len(sec_buckets)), 4))
 
         for idx in secondary_indices:
             fkey = _unit_file_bucket(merged_units[idx], idx)
@@ -591,9 +754,7 @@ def _pack_priority_aware_units(
             cost = len(rendered) + (1 if selected_indices else 0)
             if used + cost > remaining_budget:
                 continue
-            if file_counts.get(fkey, 0) == 0 or (
-                file_chars.get(fkey, 0) + cost <= pass1_sec_cap
-            ):
+            if file_counts.get(fkey, 0) == 0 or (file_chars.get(fkey, 0) + cost <= pass1_sec_cap):
                 _try_select(idx, fkey, unit_obj)
 
         for idx in secondary_indices:
@@ -629,13 +790,9 @@ def _pack_priority_aware_units(
             if not added_any:
                 break
 
-    selected_units = [
-        unit_overrides.get(i, merged_units[i]) for i in sorted(selected_indices)
-    ]
+    selected_units = [unit_overrides.get(i, merged_units[i]) for i in sorted(selected_indices)]
     while selected_units:
-        trial = "\n".join(
-            format_context_unit(i, u) for i, u in enumerate(selected_units, start=1)
-        )
+        trial = "\n".join(format_context_unit(i, u) for i, u in enumerate(selected_units, start=1))
         if len(trial) <= remaining_budget:
             break
         selected_units.pop()
@@ -765,6 +922,272 @@ def _truncate_unit_to_budget(
     return None
 
 
+def _coalesce_line_ranges(
+    spans: Sequence[tuple[int, int]],
+) -> tuple[tuple[int, int], ...]:
+    valid: list[tuple[int, int]] = []
+    for raw_span in spans:
+        if not isinstance(raw_span, (tuple, list)) or len(raw_span) != 2:
+            continue
+        start = _coerce_positive_int(raw_span[0])
+        end = _coerce_positive_int(raw_span[1])
+        if start is not None and end is not None and start <= end:
+            valid.append((start, end))
+    if not valid:
+        return ()
+    valid.sort(key=lambda item: (item[0], item[1]))
+    merged: list[tuple[int, int]] = [valid[0]]
+    for start, end in valid[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end + 1:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+    return tuple(merged)
+
+
+def _subtract_line_ranges(
+    span: tuple[int, int],
+    covered: Sequence[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    start, end = span
+    if start < 1 or end < start:
+        return []
+    if not covered:
+        return [(start, end)]
+    surviving: list[tuple[int, int]] = []
+    cur = start
+    for cov_start, cov_end in covered:
+        if cov_end < cur:
+            continue
+        if cov_start > end:
+            break
+        if cov_start > cur:
+            surviving.append((cur, min(end, cov_start - 1)))
+        cur = max(cur, cov_end + 1)
+        if cur > end:
+            break
+    if cur <= end:
+        surviving.append((cur, end))
+    return surviving
+
+
+def _compute_omitted_line_ranges(
+    omitted_spans: Sequence[tuple[int, int]],
+    covered_spans: Sequence[tuple[int, int]],
+) -> tuple[tuple[int, int], ...]:
+    if not omitted_spans:
+        return ()
+    merged_covered = _coalesce_line_ranges(covered_spans)
+    surviving: list[tuple[int, int]] = []
+    for span in omitted_spans:
+        start, end = span
+        if start < 1 or end < start:
+            continue
+        surviving.extend(_subtract_line_ranges((start, end), merged_covered))
+    return _coalesce_line_ranges(surviving)
+
+
+def _extract_unit_span(
+    start_line: int | None,
+    end_line: int | None,
+) -> tuple[int, int] | None:
+    start = _coerce_positive_int(start_line)
+    end = _coerce_positive_int(end_line)
+    if start is None or end is None or end < start:
+        return None
+    return (start, end)
+
+
+def _normalize_priority_order(
+    priority_files: Sequence[str],
+    path_normalizer: Callable[[str], str] | None,
+) -> dict[str, int]:
+    ordered: dict[str, int] = {}
+    for raw in priority_files:
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        cleaned = raw.strip()
+        if path_normalizer is not None:
+            cleaned = path_normalizer(cleaned)
+        norm = normalize_repo_path(cleaned).lower()
+        if norm and norm not in ordered:
+            ordered[norm] = len(ordered)
+    return ordered
+
+
+def _build_packing_omissions(
+    *,
+    candidates: Sequence[PackedContextUnit],
+    selected_units: Sequence[PackedContextUnit],
+    unit_member_ranks: dict[int, tuple[int, ...]],
+    default_repository: str,
+    priority_files: Sequence[str],
+    path_normalizer: Callable[[str], str] | None,
+) -> tuple[
+    tuple[FileOmissionSummary, ...],
+    dict[tuple[str, str], tuple[tuple[int, int], ...]],
+]:
+    if not candidates:
+        return (), {}
+
+    default_repo_key = default_repository.strip().lower()
+    priority_order = _normalize_priority_order(priority_files, path_normalizer)
+    cand_by_rank: dict[int, PackedContextUnit] = {c.rank: c for c in candidates}
+
+    file_buckets: dict[tuple[str, str], dict[str, Any]] = {}
+    for cand in candidates:
+        if not cand.file_path:
+            continue
+        bkey = (cand.repository_id.lower(), cand.file_path.lower())
+        entry = file_buckets.get(bkey)
+        if entry is None:
+            file_buckets[bkey] = {
+                "file_path": cand.file_path,
+                "repository_id": cand.repository_id,
+                "first_rank": cand.rank,
+                "member_ranks": [cand.rank],
+            }
+        else:
+            entry["member_ranks"].append(cand.rank)
+
+    if not file_buckets:
+        return (), {}
+
+    selected_stats: dict[tuple[str, str], dict[str, Any]] = {}
+    for unit in selected_units:
+        if not unit.file_path:
+            continue
+        bkey = (unit.repository_id.lower(), unit.file_path.lower())
+        stats = selected_stats.setdefault(
+            bkey,
+            {
+                "retained_ranks": set(),
+                "shown_spans": [],
+                "truncated_omitted_spans": [],
+                "has_inline_truncation": False,
+            },
+        )
+        unit_span = _extract_unit_span(unit.start_line, unit.end_line)
+        if unit_span is not None:
+            stats["shown_spans"].append(unit_span)
+
+        member_ranks = unit_member_ranks.get(unit.rank, (unit.rank,))
+        if not unit.truncated:
+            stats["retained_ranks"].update(member_ranks)
+            continue
+
+        stats["has_inline_truncation"] = True
+        omitted_span = _extract_unit_span(
+            unit.omitted_start_line,
+            unit.omitted_end_line,
+        )
+        if omitted_span is not None:
+            stats["truncated_omitted_spans"].append(omitted_span)
+
+        if len(member_ranks) == 1:
+            stats["retained_ranks"].add(member_ranks[0])
+        elif unit_span is not None:
+            shown_start, shown_end = unit_span
+            for r in member_ranks:
+                cand = cand_by_rank.get(r)
+                if cand is None:
+                    continue
+                cand_span = _extract_unit_span(cand.start_line, cand.end_line)
+                if cand_span is not None and (
+                    cand_span[0] <= shown_end and cand_span[1] >= shown_start
+                ):
+                    stats["retained_ranks"].add(r)
+        else:
+            # Conservative fallback when truncation lacked an exact upper line map.
+            stats["retained_ranks"].add(member_ranks[0])
+            for r in member_ranks[1:]:
+                cand = cand_by_rank.get(r)
+                if cand is None:
+                    continue
+                cand_lines = [ln for ln in cand.content.splitlines() if ln.strip()]
+                if cand_lines and cand_lines[0] in unit.content:
+                    stats["retained_ranks"].add(r)
+
+    ordered_keys = sorted(
+        file_buckets.keys(),
+        key=lambda bkey: (
+            0 if (bkey[0] == default_repo_key and bkey[1] in priority_order) else 1,
+            priority_order.get(bkey[1], 0) if bkey[0] == default_repo_key else 0,
+            file_buckets[bkey]["first_rank"],
+            bkey[0],
+            bkey[1],
+        ),
+    )
+
+    summaries: list[FileOmissionSummary] = []
+    ranges_map: dict[tuple[str, str], tuple[tuple[int, int], ...]] = {}
+
+    for bkey in ordered_keys:
+        bucket = file_buckets[bkey]
+        is_prio = bkey[0] == default_repo_key and bkey[1] in priority_order
+        member_ranks: list[int] = bucket["member_ranks"]
+        total_chunks = len(member_ranks)
+
+        sel = selected_stats.get(bkey)
+        retained_set: set[int] = sel["retained_ranks"] if sel else set()
+        retained_chunks = len(retained_set)
+        omitted_ranks = [r for r in member_ranks if r not in retained_set]
+        omitted_chunks = len(omitted_ranks)
+        has_inline_trunc = bool(sel and sel["has_inline_truncation"])
+
+        partially_shown = retained_chunks > 0 and (omitted_chunks > 0 or has_inline_trunc)
+        priority_all_omitted = is_prio and retained_chunks == 0 and omitted_chunks > 0
+        if not (partially_shown or priority_all_omitted):
+            continue
+
+        shown_line_ranges = _coalesce_line_ranges(sel["shown_spans"] if sel else ())
+        raw_omitted_spans: list[tuple[int, int]] = (
+            list(sel["truncated_omitted_spans"]) if sel else []
+        )
+        unranged_count = 0
+        for r in omitted_ranks:
+            cand = cand_by_rank.get(r)
+            if cand is None:
+                continue
+            cand_span = _extract_unit_span(cand.start_line, cand.end_line)
+            if cand_span is None:
+                unranged_count += 1
+            else:
+                raw_omitted_spans.append(cand_span)
+
+        omitted_line_ranges = _compute_omitted_line_ranges(
+            raw_omitted_spans,
+            shown_line_ranges,
+        )
+
+        summary = FileOmissionSummary(
+            file_path=bucket["file_path"],
+            repository_id=bucket["repository_id"],
+            total_candidate_chunks=total_chunks,
+            retained_chunks=retained_chunks,
+            omitted_chunks=omitted_chunks,
+            shown_line_ranges=shown_line_ranges,
+            omitted_line_ranges=omitted_line_ranges,
+            unranged_omitted_count=unranged_count,
+            all_chunks_omitted=(retained_chunks == 0 and omitted_chunks > 0),
+            has_inline_truncation=has_inline_trunc,
+            is_priority=is_prio,
+        )
+        summaries.append(summary)
+
+        if omitted_line_ranges:
+            repo_file_key = (summary.repository_id, summary.file_path)
+            if repo_file_key in ranges_map:
+                ranges_map[repo_file_key] = _coalesce_line_ranges(
+                    ranges_map[repo_file_key] + omitted_line_ranges
+                )
+            else:
+                ranges_map[repo_file_key] = omitted_line_ranges
+
+    return tuple(summaries), ranges_map
+
+
 def pack_context(
     *,
     search_results: dict[str, Any],
@@ -789,33 +1212,54 @@ def pack_context(
     dropped_empty = 0
     deduplicated = 0
     candidates: list[PackedContextUnit] = []
+    exclusions: list[PackingExclusionRecord] = []
     seen_chunk_ids: set[tuple[str, str]] = set()
     seen_content_keys: set[tuple[Any, ...]] = set()
 
     for idx, doc in enumerate(raw_docs):
+        raw_meta = (
+            raw_metas[idx] if idx < len(raw_metas) and isinstance(raw_metas[idx], dict) else {}
+        )
+        raw_cid = raw_ids[idx] if idx < len(raw_ids) and raw_ids[idx] is not None else ""
+        cid = str(raw_cid).strip()
+        fp_hint = str(raw_meta.get("file_path") or "").strip()
+
         doc_str = "" if doc is None else str(doc)
         if not doc_str.strip():
             dropped_empty += 1
+            exclusions.append(
+                PackingExclusionRecord(
+                    file_path=fp_hint,
+                    chunk_id=cid,
+                    rank=idx,
+                    char_count=len(doc_str),
+                    reason="empty",
+                )
+            )
             continue
 
-        raw_meta = (
-            raw_metas[idx]
-            if idx < len(raw_metas) and isinstance(raw_metas[idx], dict)
-            else {}
-        )
         meta = dict(raw_meta)
-
-        raw_cid = raw_ids[idx] if idx < len(raw_ids) and raw_ids[idx] is not None else ""
-        cid = str(raw_cid).strip()
         repo_key = _resolve_repo_key(meta, default_repository)
         file_path = _resolve_file_path(meta, path_normalizer)
         language = str(meta.get("language") or "").strip()
         symbol_name = str(meta.get("symbol_name") or "").strip()
         chunk_type = str(meta.get("chunk_type") or "").strip()
 
-        start_line = _coerce_positive_int(meta.get("start_line"))
-        end_line = _coerce_positive_int(meta.get("end_line"))
+        raw_start = meta.get("start_line")
+        raw_end = meta.get("end_line")
+        start_line = _coerce_positive_int(raw_start)
+        end_line = _coerce_positive_int(raw_end)
         if start_line is None or end_line is None or end_line < start_line:
+            if raw_start is not None or raw_end is not None:
+                exclusions.append(
+                    PackingExclusionRecord(
+                        file_path=file_path,
+                        chunk_id=cid,
+                        rank=idx,
+                        char_count=len(doc_str),
+                        reason="invalid_metadata",
+                    )
+                )
             start_line = None
             end_line = None
 
@@ -825,6 +1269,15 @@ def pack_context(
             id_key = (repo_key.lower(), cid)
             if id_key in seen_chunk_ids:
                 deduplicated += 1
+                exclusions.append(
+                    PackingExclusionRecord(
+                        file_path=file_path,
+                        chunk_id=cid,
+                        rank=idx,
+                        char_count=len(doc_str),
+                        reason="duplicate",
+                    )
+                )
                 continue
             seen_chunk_ids.add(id_key)
 
@@ -850,6 +1303,15 @@ def pack_context(
             )
         if content_key in seen_content_keys:
             deduplicated += 1
+            exclusions.append(
+                PackingExclusionRecord(
+                    file_path=file_path,
+                    chunk_id=cid,
+                    rank=idx,
+                    char_count=len(doc_str),
+                    reason="duplicate",
+                )
+            )
             continue
         seen_content_keys.add(content_key)
 
@@ -870,6 +1332,8 @@ def pack_context(
             )
         )
 
+    unit_member_ranks: dict[int, tuple[int, ...]] = {cand.rank: (cand.rank,) for cand in candidates}
+
     safe_budget = max(0, int(max_context_chars))
     cleaned_preamble = [note for note in preamble_notes if note and note.strip()]
     preamble_text = "\n".join(cleaned_preamble)
@@ -882,6 +1346,14 @@ def pack_context(
     remaining_budget = max(0, safe_budget - preamble_reserved)
 
     if not candidates or remaining_budget <= 0:
+        early_omitted_files, early_omitted_ranges = _build_packing_omissions(
+            candidates=candidates,
+            selected_units=(),
+            unit_member_ranks=unit_member_ranks,
+            default_repository=default_repository,
+            priority_files=priority_files,
+            path_normalizer=path_normalizer,
+        )
         return PackedContextResult(
             units=(),
             formatted_context="",
@@ -895,6 +1367,8 @@ def pack_context(
             merged_count=0,
             dropped_budget_count=len(candidates),
             truncated_unit_count=0,
+            omitted_files=early_omitted_files,
+            omitted_file_ranges=early_omitted_ranges,
         )
 
     # Determine distinct file count up-front so multi-file queries cap single-unit merge growth.
@@ -947,9 +1421,22 @@ def pack_context(
 
             merged_text, merged_start, merged_end = merge_outcome
             merged_count += 1
+            exclusions.append(
+                PackingExclusionRecord(
+                    file_path=curr.file_path,
+                    chunk_id=curr.source_chunk_ids[0] if curr.source_chunk_ids else "",
+                    rank=curr.rank,
+                    char_count=len(curr.content),
+                    reason="merged",
+                )
+            )
             combined_ids = prev.source_chunk_ids + tuple(
                 cid for cid in curr.source_chunk_ids if cid not in prev.source_chunk_ids
             )
+            merged_rank = min(prev.rank, curr.rank)
+            prev_members = unit_member_ranks.get(prev.rank, (prev.rank,))
+            curr_members = unit_member_ranks.get(curr.rank, (curr.rank,))
+            unit_member_ranks[merged_rank] = prev_members + curr_members
             run[-1] = PackedContextUnit(
                 file_path=prev.file_path,
                 language=prev.language or curr.language,
@@ -959,7 +1446,7 @@ def pack_context(
                 symbol_name=prev.symbol_name or curr.symbol_name,
                 chunk_type=prev.chunk_type or curr.chunk_type,
                 content=merged_text,
-                rank=min(prev.rank, curr.rank),
+                rank=merged_rank,
                 chunk_index=min(prev.chunk_index, curr.chunk_index),
                 merged_chunk_count=prev.merged_chunk_count + curr.merged_chunk_count,
                 source_chunk_ids=combined_ids,
@@ -983,16 +1470,23 @@ def pack_context(
     if len(full_joined) <= remaining_budget:
         selected_units = list(merged_units)
     else:
+        default_repo_low = default_repository.strip().lower()
         priority_set = _normalize_priority_files(priority_files, path_normalizer)
         priority_indices = [
             i
             for i, u in enumerate(merged_units)
-            if u.file_path and u.file_path.lower() in priority_set
+            if u.file_path
+            and u.repository_id.lower() == default_repo_low
+            and u.file_path.lower() in priority_set
         ]
         secondary_indices = [
             i
             for i, u in enumerate(merged_units)
-            if not (u.file_path and u.file_path.lower() in priority_set)
+            if not (
+                u.file_path
+                and u.repository_id.lower() == default_repo_low
+                and u.file_path.lower() in priority_set
+            )
         ]
 
         # Q6c oversized top-ranked unit fallback: if merged_units[0] exceeds the
@@ -1001,7 +1495,11 @@ def pack_context(
         if merged_units:
             u0 = merged_units[0]
             u0_cost = len(format_context_unit(1, u0))
-            u0_is_prio = bool(u0.file_path and u0.file_path.lower() in priority_set)
+            u0_is_prio = bool(
+                u0.file_path
+                and u0.repository_id.lower() == default_repo_low
+                and u0.file_path.lower() in priority_set
+            )
             split_prio_cap = int(remaining_budget * 0.65)
             # When priority-aware splitting has >=350 chars for priority units,
             # _pack_priority_aware_units truncates oversized priority units itself
@@ -1011,12 +1509,12 @@ def pack_context(
                 and u0_is_prio
                 and (not secondary_indices or split_prio_cap >= 350)
             )
-            if u0_cost > remaining_budget and not handled_by_priority_pass and (
-                not priority_indices or u0_is_prio
+            if (
+                u0_cost > remaining_budget
+                and not handled_by_priority_pass
+                and (not priority_indices or u0_is_prio)
             ):
-                distinct_files_all = {
-                    _unit_file_bucket(u, i) for i, u in enumerate(merged_units)
-                }
+                distinct_files_all = {_unit_file_bucket(u, i) for i, u in enumerate(merged_units)}
                 if len(distinct_files_all) <= 1 or remaining_budget < 800:
                     trunc_budget = remaining_budget
                 else:
@@ -1070,7 +1568,30 @@ def pack_context(
         sources.append({"file_path": unit.file_path, "language": unit.language})
 
     truncated_count = sum(1 for u in selected_units if u.truncated)
+    selected_rank_keys = {u.rank for u in selected_units}
+    for u in merged_units:
+        if u.rank in selected_rank_keys:
+            continue
+        unit_cost = len(format_context_unit(1, u))
+        drop_reason = "unit_size_limit" if unit_cost > remaining_budget else "budget"
+        exclusions.append(
+            PackingExclusionRecord(
+                file_path=u.file_path,
+                chunk_id=u.source_chunk_ids[0] if u.source_chunk_ids else "",
+                rank=u.rank,
+                char_count=len(u.content),
+                reason=drop_reason,
+            )
+        )
     dropped_budget_count = max(0, len(merged_units) - len(selected_units))
+    omitted_files, omitted_file_ranges = _build_packing_omissions(
+        candidates=candidates,
+        selected_units=selected_units,
+        unit_member_ranks=unit_member_ranks,
+        default_repository=default_repository,
+        priority_files=priority_files,
+        path_normalizer=path_normalizer,
+    )
 
     return PackedContextResult(
         units=tuple(selected_units),
@@ -1085,4 +1606,7 @@ def pack_context(
         merged_count=merged_count,
         dropped_budget_count=dropped_budget_count,
         truncated_unit_count=truncated_count,
+        omitted_files=omitted_files,
+        omitted_file_ranges=omitted_file_ranges,
+        exclusion_records=tuple(exclusions),
     )

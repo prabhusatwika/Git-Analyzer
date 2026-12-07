@@ -1,10 +1,13 @@
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import chromadb
 import numpy as np
 import pytest
+from pydantic import ValidationError
 
-from app.core.config import settings
+from app.core.config import Settings, settings
+from app.schemas.chat import ChatResponse
 from app.services.chunking.chunk_service import ChunkService
 from app.services.embeddings import local_embedding_service
 from app.services.embeddings.local_embedding_service import (
@@ -16,9 +19,9 @@ from app.services.indexing.repo_profile_service import RepositoryProfileService
 from app.services.indexing.repository_indexing_service import RepositoryIndexingService
 from app.services.rag.file_detector import FileDetector
 from app.services.rag.question_classifier import QuestionClassifier
-from app.services.rag.rag_service import RAGService
+from app.services.rag.rag_service import RAGService, _merge_payloads
 from app.services.search.bm25_service import BM25IndexService
-from app.services.search.hybrid_search_service import HybridSearchService
+from app.services.search.hybrid_search_service import HybridSearchResult, HybridSearchService
 from app.services.search.semantic_search_service import SemanticSearchService
 from app.services.vectorstore.chroma_service import ChromaService
 
@@ -165,6 +168,27 @@ def test_file_detector_manifest_resolution_ambiguity_and_extensionless():
     assert sym_report.unresolved_files == ()
     assert "generate_query_embedding" in sym_report.symbol_identifiers
     assert "IndexingBatchError" in sym_report.symbol_identifiers
+
+
+def test_file_detector_routes_framework_name_and_resolves_explicit_javascript_paths():
+    detector = FileDetector()
+    architecture_question = (
+        "Describe the overall architecture supported by indexed files, including how the "
+        "Next.js frontend relates to the FastAPI backend. Cite evidence."
+    )
+
+    framework_report = detector.analyze(
+        architecture_question,
+        indexed_files=["src/app.js", "backend/main.py"],
+    )
+    assert framework_report.raw_candidates == ()
+    assert framework_report.unresolved_files == ()
+    assert framework_report.is_file_specific is False
+
+    for path in ("src/app.js", "backend/main.py"):
+        report = detector.analyze(f"Explain {path}", indexed_files=[path])
+        assert report.resolved_files == (path,)
+        assert report.unresolved_files == ()
 
 
 def test_question_classifier_boundary_aware_extensions_and_specials():
@@ -429,7 +453,12 @@ def test_rag_service_targeted_missing_empty_ambiguous_multi_and_nl_flows(
     missing_res = rag.ask("acme/rag-files", "Explain backend/app/does_not_exist.py")
     assert missing_res["context_used"] == 0
     assert missing_res["sources"] == []
-    assert "could not be found" in missing_res["answer"].lower()
+    assert "not list" in missing_res["answer"].lower()
+    assert (
+        "absence cannot be established" in missing_res["answer"].lower()
+        or "freshness against the current repository has not been checked"
+        in missing_res["answer"].lower()
+    )
     assert "does_not_exist.py" in missing_res["answer"]
     rag.llm_service.generate_answer.assert_not_called()
 
@@ -658,7 +687,12 @@ def test_file_detector_and_rag_nl15_vs_explicit_ambiguous_full_path_and_missing(
     missing_res = rag.ask("acme/nl15", "What does nonexistent_repository.py do?")
     assert missing_res["context_used"] == 0
     assert missing_res["sources"] == []
-    assert "could not be found" in missing_res["answer"].lower()
+    assert "not list" in missing_res["answer"].lower()
+    assert (
+        "absence cannot be established" in missing_res["answer"].lower()
+        or "freshness against the current repository has not been checked"
+        in missing_res["answer"].lower()
+    )
     assert "nonexistent_repository.py" in missing_res["answer"]
     rag.llm_service.generate_answer.assert_not_called()
 
@@ -669,3 +703,1202 @@ def test_file_detector_and_rag_nl15_vs_explicit_ambiguous_full_path_and_missing(
         src["file_path"] == "backend/app/services/parser/file_parser.py"
         for src in sym_res["sources"]
     )
+
+
+def _build_synthetic_chunks(
+    *,
+    repository_id: str,
+    repository_name: str,
+    file_path: str,
+    spans: list[tuple[int, int]],
+    id_prefix: str,
+    content_prefix: str = "def fn",
+) -> list[dict]:
+    file_name = file_path.rsplit("/", 1)[-1]
+    rows: list[dict] = []
+    for idx, (start_line, end_line) in enumerate(spans):
+        rows.append(
+            {
+                "id": f"{id_prefix}_{idx}",
+                "repository": repository_name,
+                "repository_id": repository_id,
+                "file_path": file_path,
+                "file_name": file_name,
+                "file_extension": ".py",
+                "file_category": "source_code",
+                "language": "python",
+                "start_line": start_line,
+                "end_line": end_line,
+                "chunk_index": idx,
+                "chunk_type": "function",
+                "symbol_name": f"{content_prefix}_{idx}",
+                "file_hash": f"fh_{id_prefix}",
+                "content_hash": f"ch_{id_prefix}_{idx}",
+                "content": (
+                    f"def {content_prefix}_{idx}():\n"
+                    f"    return '{id_prefix}_chunk_{idx}_L{start_line}_{end_line}'\n"
+                ),
+            }
+        )
+    return rows
+
+
+def _upsert_synthetic_chunks(
+    chroma: ChromaService,
+    emb: LocalEmbeddingService,
+    chunks: list[dict],
+) -> None:
+    embeddings = emb.generate_embeddings([c["content"] for c in chunks])
+    metadata_keys = (
+        "repository",
+        "repository_id",
+        "file_path",
+        "file_name",
+        "file_extension",
+        "file_category",
+        "language",
+        "start_line",
+        "end_line",
+        "chunk_index",
+        "chunk_type",
+        "symbol_name",
+    )
+    chroma.upsert_embeddings(
+        ids=[c["id"] for c in chunks],
+        embeddings=embeddings,
+        documents=[c["content"] for c in chunks],
+        metadatas=[{k: c[k] for k in metadata_keys} for c in chunks],
+    )
+
+
+def test_q6a_single_file_15_chunks_ceiling_omissions_and_list_compatibility(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        local_embedding_service,
+        "SentenceTransformer",
+        MagicMock(return_value=_deterministic_encoder()),
+    )
+
+    defaults = Settings()
+    assert defaults.RAG_TARGETED_MAX_CHUNKS >= 30
+    assert defaults.RAG_TARGETED_MAX_CHUNKS == 30
+    for invalid in (
+        {"RAG_TARGETED_MAX_CHUNKS": 0},
+        {"RAG_TARGETED_MAX_CHUNKS": -5},
+        {"RAG_TARGETED_MAX_CHUNKS": 201},
+        {"RAG_TARGETED_MAX_CHUNKS": True},
+    ):
+        with pytest.raises(ValidationError):
+            Settings(**invalid)
+
+    # Audit Q6a example: chart_data.py with 15 chunks (L1-L212, tail chunks 12-14 -> L157-L212).
+    # Chunk 12 overlaps returned chunk 11 (L142-L156 vs L148-L176) to verify covered-span exclusion.
+    chart_spans = [
+        (1, 14),
+        (15, 28),
+        (29, 42),
+        (43, 56),
+        (57, 70),
+        (71, 84),
+        (85, 98),
+        (99, 112),
+        (113, 126),
+        (127, 140),
+        (141, 147),
+        (142, 156),  # chunk 11: returned when max_results=12
+        (148, 176),  # chunk 12: overlaps L148-L156; uncovered tail starts at L157
+        (170, 195),  # chunk 13
+        (190, 212),  # chunk 14
+    ]
+    assert len(chart_spans) == 15
+
+    chunks = _build_synthetic_chunks(
+        repository_id="acme/stocks",
+        repository_name="stocks",
+        file_path="backend/app/services/chart_data.py",
+        spans=chart_spans,
+        id_prefix="chart",
+        content_prefix="chart_step",
+    )
+
+    chroma = ChromaService(
+        collection_name="test_q6a_chart_data",
+        upsert_batch_size=32,
+        client=chromadb.EphemeralClient(),
+    )
+    emb = LocalEmbeddingService(batch_size=16)
+    _upsert_synthetic_chunks(chroma, emb, chunks)
+
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    bm25.build_index("acme/stocks", "stocks", chunks)
+
+    semantic = SemanticSearchService.__new__(SemanticSearchService)
+    semantic.embedding_model = emb
+    semantic.chroma = chroma
+    hybrid = HybridSearchService(
+        semantic_search=semantic,
+        bm25_service=bm25,
+        hybrid_top_k=12,
+    )
+
+    # Existing retrieve_chunks_for_files() callers still receive list[HybridSearchResult]
+    raw_list = hybrid.retrieve_chunks_for_files(
+        "acme/stocks",
+        ["backend/app/services/chart_data.py"],
+        repository_id="acme/stocks",
+        max_results=12,
+    )
+    assert isinstance(raw_list, list)
+    assert len(raw_list) == 12
+    assert all(isinstance(item, HybridSearchResult) for item in raw_list)
+
+    # retrieve_by_files_payload() exposes omitted_by_file and excludes already-covered lines
+    capped_payload = hybrid.retrieve_by_files_payload(
+        "acme/stocks",
+        ["backend/app/services/chart_data.py"],
+        repository_id="acme/stocks",
+        max_results=12,
+    )
+    assert len(capped_payload["documents"][0]) == 12
+    assert capped_payload["omitted_by_file"] == {
+        "backend/app/services/chart_data.py": {
+            "file_path": "backend/app/services/chart_data.py",
+            "total_chunks": 15,
+            "returned_chunks": 12,
+            "omitted_chunks": 3,
+            "omitted_line_ranges": ((157, 212),),
+            "unranged_omitted_count": 0,
+        }
+    }
+
+    # With effective single-file ceiling >= 30, RAGService.ask() retrieves all 15 chunks
+    rag = RAGService(search_service=hybrid, profile_service=MagicMock())
+    rag.profile_service.load_profile.return_value = None
+    rag.llm_service = MagicMock()
+    rag.llm_service.num_ctx = 8192
+    rag.llm_service.SYSTEM_PROMPT = "sys"
+    rag.llm_service.generate_answer.return_value = "Grounded chart_data answer."
+
+    res = rag.ask("acme/stocks", "Explain backend/app/services/chart_data.py")
+    sent_prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "chart_chunk_14_L190_212" in sent_prompt
+    assert "chart_chunk_0_L1_14" in sent_prompt
+    assert res["sources"] == [
+        {"file_path": "backend/app/services/chart_data.py", "language": "python"}
+    ]
+
+    full_payload = hybrid.retrieve_by_files_payload(
+        "acme/stocks",
+        ["backend/app/services/chart_data.py"],
+        repository_id="acme/stocks",
+        max_results=settings.RAG_TARGETED_MAX_CHUNKS,
+    )
+    assert len(full_payload["documents"][0]) == 15
+    assert full_payload["omitted_by_file"] == {}
+
+
+def test_single_file_exceeding_ceiling_reports_accurate_and_unranged_omissions(
+    tmp_path,
+    monkeypatch,
+):
+    # 36-chunk file exceeds default RAG_TARGETED_MAX_CHUNKS=30 and custom configured ceiling=8
+    spans = [(i * 10 + 1, i * 10 + 10) for i in range(36)]
+    chunks = _build_synthetic_chunks(
+        repository_id="acme/big",
+        repository_name="big",
+        file_path="backend/app/services/large_report.py",
+        spans=spans,
+        id_prefix="big",
+        content_prefix="report_fn",
+    )
+
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    bm25.build_index("acme/big", "big", chunks)
+
+    hybrid = HybridSearchService(
+        semantic_search=MagicMock(chroma=None),
+        bm25_service=bm25,
+        hybrid_top_k=12,
+    )
+
+    observed_max_results: list[int | None] = []
+    orig_payload_fn = hybrid.retrieve_by_files_payload
+
+    def _spy_payload(repo_name, file_paths, *, repository_id=None, max_results=None):
+        observed_max_results.append(max_results)
+        return orig_payload_fn(
+            repo_name,
+            file_paths,
+            repository_id=repository_id,
+            max_results=max_results,
+        )
+
+    monkeypatch.setattr(hybrid, "retrieve_by_files_payload", _spy_payload)
+
+    rag = RAGService(search_service=hybrid, profile_service=MagicMock())
+    rag.profile_service.load_profile.return_value = None
+    rag.llm_service = MagicMock()
+    rag.llm_service.num_ctx = 8192
+    rag.llm_service.SYSTEM_PROMPT = "sys"
+    rag.llm_service.generate_answer.return_value = "Large report answer."
+
+    # Default ceiling (30): retrieves first 30 chunks (L1-L300) and pack_context still bounds output
+    rag.ask("acme/big", "Explain backend/app/services/large_report.py")
+    assert observed_max_results == [30]
+    default_payload = orig_payload_fn(
+        "acme/big",
+        ["backend/app/services/large_report.py"],
+        max_results=observed_max_results[0],
+    )
+    assert len(default_payload["documents"][0]) == 30
+    assert default_payload["omitted_by_file"]["backend/app/services/large_report.py"] == {
+        "file_path": "backend/app/services/large_report.py",
+        "total_chunks": 36,
+        "returned_chunks": 30,
+        "omitted_chunks": 6,
+        "omitted_line_ranges": ((301, 360),),
+        "unranged_omitted_count": 0,
+    }
+
+    # Configurable ceiling: monkeypatching RAG_TARGETED_MAX_CHUNKS=8 caps retrieval to 8 chunks
+    observed_max_results.clear()
+    monkeypatch.setattr(settings, "RAG_TARGETED_MAX_CHUNKS", 8)
+    rag.ask("acme/big", "Explain backend/app/services/large_report.py")
+    assert observed_max_results == [8]
+    custom_payload = orig_payload_fn(
+        "acme/big",
+        ["backend/app/services/large_report.py"],
+        max_results=observed_max_results[0],
+    )
+    assert len(custom_payload["documents"][0]) == 8
+    assert custom_payload["omitted_by_file"]["backend/app/services/large_report.py"] == {
+        "file_path": "backend/app/services/large_report.py",
+        "total_chunks": 36,
+        "returned_chunks": 8,
+        "omitted_chunks": 28,
+        "omitted_line_ranges": ((81, 360),),
+        "unranged_omitted_count": 0,
+    }
+
+    # Unranged omitted chunks and non-contiguous gaps are handled without bridging or LNone
+    fake_chroma = SimpleNamespace(
+        get_by_file_paths=lambda *args, **kwargs: {
+            "ids": ["u0", "u1", "u2", "u3"],
+            "documents": ["a", "b", "c", "d"],
+            "metadatas": [
+                {"file_path": "mod.py", "repository_id": "r/1", "start_line": 1, "end_line": 10},
+                {"file_path": "mod.py", "repository_id": "r/1", "start_line": 15, "end_line": 25},
+                {"file_path": "mod.py", "repository_id": "r/1", "start_line": 40, "end_line": 60},
+                {"file_path": "mod.py", "repository_id": "r/1", "start_line": 90, "chunk_index": 3},
+            ],
+        }
+    )
+    edge_hybrid = HybridSearchService(
+        semantic_search=SimpleNamespace(chroma=fake_chroma),
+        bm25_service=SimpleNamespace(
+            has_index=lambda *a, **kw: False,
+            get_chunks_by_file_paths=lambda *a, **kw: [],
+        ),
+        hybrid_top_k=2,
+    )
+    # u3 has start_line=90 and no end_line, so sorted order is u0, u1, u2, u3.
+    # With max_results=1: u0 returned; u1 (L15-25), u2 (L40-60), u3 (unranged) omitted.
+    edge_payload = edge_hybrid.retrieve_by_files_payload("r/1", ["mod.py"], max_results=1)
+    assert edge_payload["omitted_by_file"]["mod.py"] == {
+        "file_path": "mod.py",
+        "total_chunks": 4,
+        "returned_chunks": 1,
+        "omitted_chunks": 3,
+        "omitted_line_ranges": ((15, 25), (40, 60)),
+        "unranged_omitted_count": 1,
+    }
+
+
+def test_merge_payloads_preserves_and_merges_omitted_by_file_without_covered_or_duplicate_ranges():
+    # 1. Preserves primary omitted_by_file and subtracts lines covered by secondary hybrid hits
+    primary = {
+        "ids": [["c1", "c2"]],
+        "documents": [["part1", "part2"]],
+        "metadatas": [
+            [
+                {
+                    "file_path": "backend/app/services/chart_data.py",
+                    "start_line": 1,
+                    "end_line": 80,
+                },
+                {
+                    "file_path": "backend/app/services/chart_data.py",
+                    "start_line": 81,
+                    "end_line": 156,
+                },
+            ]
+        ],
+        "distances": [[0.0, 0.0]],
+        "omitted_by_file": {
+            "backend/app/services/chart_data.py": {
+                "file_path": "backend/app/services/chart_data.py",
+                "total_chunks": 4,
+                "returned_chunks": 2,
+                "omitted_chunks": 2,
+                "omitted_line_ranges": ((157, 212),),
+                "unranged_omitted_count": 0,
+            }
+        },
+    }
+    secondary = {
+        "ids": [["c3", "other_1"]],
+        "documents": [["tail slice", "other file"]],
+        "metadatas": [
+            [
+                {
+                    "file_path": "backend/app/services/chart_data.py",
+                    "start_line": 157,
+                    "end_line": 180,
+                },
+                {"file_path": "backend/app/core/config.py", "start_line": 1, "end_line": 20},
+            ]
+        ],
+        "distances": [[0.1, 0.2]],
+    }
+    merged = _merge_payloads(primary, secondary, max_results=10)
+    assert merged["ids"] == [["c1", "c2", "c3", "other_1"]]
+    assert merged["omitted_by_file"] == {
+        "backend/app/services/chart_data.py": {
+            "file_path": "backend/app/services/chart_data.py",
+            "total_chunks": 4,
+            "returned_chunks": 3,
+            "omitted_chunks": 1,
+            "omitted_line_ranges": ((181, 212),),
+            "unranged_omitted_count": 0,
+        }
+    }
+
+    # 2. Truncating primary itself records dropped targeted spans deterministically
+    primary_many = {
+        "ids": [["a1", "a2", "a3", "a4"]],
+        "documents": [["d1", "d2", "d3", "d4"]],
+        "metadatas": [
+            [
+                {"file_path": "src/a.py", "start_line": 1, "end_line": 10},
+                {"file_path": "src/a.py", "start_line": 11, "end_line": 20},
+                {"file_path": "src/a.py", "start_line": 18, "end_line": 30},
+                {"file_path": "src/a.py", "start_line": 31, "end_line": 40},
+            ]
+        ],
+        "distances": [[0.0, 0.0, 0.0, 0.0]],
+        "omitted_by_file": {
+            "src/a.py": {
+                "file_path": "src/a.py",
+                "total_chunks": 5,
+                "returned_chunks": 4,
+                "omitted_chunks": 1,
+                "omitted_line_ranges": ((41, 55),),
+                "unranged_omitted_count": 0,
+            }
+        },
+    }
+    truncated_merge = _merge_payloads(
+        primary_many,
+        {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]},
+        max_results=2,
+    )
+    assert truncated_merge["ids"] == [["a1", "a2"]]
+    assert truncated_merge["omitted_by_file"] == {
+        "src/a.py": {
+            "file_path": "src/a.py",
+            "total_chunks": 5,
+            "returned_chunks": 2,
+            "omitted_chunks": 3,
+            "omitted_line_ranges": ((21, 55),),
+            "unranged_omitted_count": 0,
+        }
+    }
+
+    # 3. Merges omitted_by_file from both payloads without duplicates and ignores non-dict mocks
+    both_merged = _merge_payloads(
+        {
+            "ids": [["x1"]],
+            "documents": [["dx1"]],
+            "metadatas": [[{"file_path": "src/a.py", "start_line": 1, "end_line": 10}]],
+            "distances": [[0.0]],
+            "omitted_by_file": {
+                "src/a.py": {
+                    "file_path": "src/a.py",
+                    "omitted_chunks": 1,
+                    "omitted_line_ranges": ((15, 25),),
+                    "unranged_omitted_count": 0,
+                }
+            },
+        },
+        {
+            "ids": [["y1"]],
+            "documents": [["dy1"]],
+            "metadatas": [[{"file_path": "src/b.py", "start_line": 1, "end_line": 5}]],
+            "distances": [[0.1]],
+            "omitted_by_file": {
+                "src/a.py": {
+                    "file_path": "src/a.py",
+                    "omitted_chunks": 1,
+                    "omitted_line_ranges": ((15, 25), (30, 40)),
+                    "unranged_omitted_count": 0,
+                },
+                "src/b.py": {
+                    "file_path": "src/b.py",
+                    "omitted_chunks": 1,
+                    "omitted_line_ranges": ((6, 15),),
+                    "unranged_omitted_count": 0,
+                },
+            },
+        },
+        max_results=10,
+    )
+    assert list(both_merged["omitted_by_file"].keys()) == ["src/a.py", "src/b.py"]
+    assert both_merged["omitted_by_file"]["src/a.py"]["omitted_line_ranges"] == (
+        (15, 25),
+        (30, 40),
+    )
+    assert both_merged["omitted_by_file"]["src/b.py"]["omitted_line_ranges"] == ((6, 15),)
+
+    mock_safe = _merge_payloads(
+        {
+            "ids": [["x1"]],
+            "documents": [["dx1"]],
+            "metadatas": [[{"file_path": "src/a.py", "start_line": 1, "end_line": 10}]],
+            "distances": [[0.0]],
+            "omitted_by_file": MagicMock(),
+        },
+        {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]},
+        max_results=5,
+    )
+    assert mock_safe["omitted_by_file"] == {}
+
+
+def test_multi_file_omissions_preserve_repo_isolation_and_deterministic_ordering(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        local_embedding_service,
+        "SentenceTransformer",
+        MagicMock(return_value=_deterministic_encoder()),
+    )
+
+    alice_alpha = _build_synthetic_chunks(
+        repository_id="alice/app",
+        repository_name="app",
+        file_path="backend/alpha.py",
+        spans=[(1, 10), (11, 20), (21, 30), (31, 40), (41, 50)],
+        id_prefix="alice_a",
+        content_prefix="alice_alpha",
+    )
+    alice_beta = _build_synthetic_chunks(
+        repository_id="alice/app",
+        repository_name="app",
+        file_path="backend/beta.py",
+        spans=[(1, 10), (11, 20), (21, 30), (31, 40)],
+        id_prefix="alice_b",
+        content_prefix="alice_beta",
+    )
+    bob_alpha = _build_synthetic_chunks(
+        repository_id="bob/app",
+        repository_name="app",
+        file_path="backend/alpha.py",
+        spans=[(1, 100), (101, 200)],
+        id_prefix="bob_a",
+        content_prefix="bob_alpha",
+    )
+    bob_beta = _build_synthetic_chunks(
+        repository_id="bob/app",
+        repository_name="app",
+        file_path="backend/beta.py",
+        spans=[(1, 100), (101, 200)],
+        id_prefix="bob_b",
+        content_prefix="bob_beta",
+    )
+
+    chroma = ChromaService(
+        collection_name="test_multi_file_isolation_omissions",
+        upsert_batch_size=32,
+        client=chromadb.EphemeralClient(),
+    )
+    emb = LocalEmbeddingService(batch_size=16)
+    all_chunks = alice_alpha + alice_beta + bob_alpha + bob_beta
+    _upsert_synthetic_chunks(chroma, emb, all_chunks)
+
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    bm25.build_index("alice/app", "app", alice_alpha + alice_beta)
+    bm25.build_index("bob/app", "app", bob_alpha + bob_beta)
+
+    semantic = SemanticSearchService.__new__(SemanticSearchService)
+    semantic.embedding_model = emb
+    semantic.chroma = chroma
+    hybrid = HybridSearchService(
+        semantic_search=semantic,
+        bm25_service=bm25,
+        hybrid_top_k=4,
+    )
+
+    # Order passed is beta.py first, alpha.py second; output ordering must deterministically match
+    payload = hybrid.retrieve_by_files_payload(
+        "alice/app",
+        ["backend/beta.py", "backend/alpha.py"],
+        repository_id="alice/app",
+        max_results=4,
+    )
+    assert [m["repository_id"] for m in payload["metadatas"][0]] == ["alice/app"] * 4
+    assert [m["file_path"] for m in payload["metadatas"][0]] == [
+        "backend/beta.py",
+        "backend/beta.py",
+        "backend/alpha.py",
+        "backend/alpha.py",
+    ]
+    assert list(payload["omitted_by_file"].keys()) == [
+        "backend/beta.py",
+        "backend/alpha.py",
+    ]
+    assert payload["omitted_by_file"]["backend/beta.py"] == {
+        "file_path": "backend/beta.py",
+        "total_chunks": 4,
+        "returned_chunks": 2,
+        "omitted_chunks": 2,
+        "omitted_line_ranges": ((21, 40),),
+        "unranged_omitted_count": 0,
+    }
+    assert payload["omitted_by_file"]["backend/alpha.py"] == {
+        "file_path": "backend/alpha.py",
+        "total_chunks": 5,
+        "returned_chunks": 2,
+        "omitted_chunks": 3,
+        "omitted_line_ranges": ((21, 50),),
+        "unranged_omitted_count": 0,
+    }
+
+    # bob/app remains completely isolated
+    bob_payload = hybrid.retrieve_by_files_payload(
+        "bob/app",
+        ["backend/alpha.py"],
+        repository_id="bob/app",
+        max_results=4,
+    )
+    assert len(bob_payload["documents"][0]) == 2
+    assert all(m["repository_id"] == "bob/app" for m in bob_payload["metadatas"][0])
+    assert bob_payload["omitted_by_file"] == {}
+
+    # Multi-file RAGService.ask() keeps HYBRID_TOP_K rather than single-file cap
+    observed_caps: list[int | None] = []
+    orig_fn = hybrid.retrieve_by_files_payload
+
+    def _spy(repo, files, *, repository_id=None, max_results=None):
+        observed_caps.append(max_results)
+        return orig_fn(repo, files, repository_id=repository_id, max_results=max_results)
+
+    monkeypatch.setattr(hybrid, "retrieve_by_files_payload", _spy)
+    rag = RAGService(search_service=hybrid, profile_service=MagicMock())
+    rag.profile_service.load_profile.return_value = None
+    rag.llm_service = MagicMock()
+    rag.llm_service.num_ctx = 8192
+    rag.llm_service.SYSTEM_PROMPT = "sys"
+    rag.llm_service.generate_answer.return_value = "Multi-file answer."
+
+    rag.ask("alice/app", "Compare backend/alpha.py and backend/beta.py")
+    assert observed_caps == [settings.HYBRID_TOP_K]
+
+
+def test_single_file_analysis_intent_retains_more_than_20_targeted_chunks_across_merge(
+    tmp_path,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        local_embedding_service,
+        "SentenceTransformer",
+        MagicMock(return_value=_deterministic_encoder()),
+    )
+
+    # 1. Direct _merge_payloads check: 26 targeted chunks + 20 hybrid chunks under
+    #    max_results=20 and primary_max_results=30 retain all 26 targeted chunks + bounded hybrid
+    primary_26 = {
+        "ids": [[f"t_{i}" for i in range(26)]],
+        "documents": [[f"def targeted_fn_{i}(): return {i}" for i in range(26)]],
+        "metadatas": [
+            [
+                {
+                    "file_path": "backend/app/services/arch_service.py",
+                    "start_line": i * 10 + 1,
+                    "end_line": i * 10 + 10,
+                }
+                for i in range(26)
+            ]
+        ],
+        "distances": [[0.0] * 26],
+        "omitted_by_file": {},
+    }
+    secondary_20 = {
+        "ids": [[f"h_{i}" for i in range(20)]],
+        "documents": [[f"def hybrid_fn_{i}(): return {i}" for i in range(20)]],
+        "metadatas": [
+            [
+                {
+                    "file_path": f"backend/app/other/mod_{i}.py",
+                    "start_line": 1,
+                    "end_line": 5,
+                }
+                for i in range(20)
+            ]
+        ],
+        "distances": [[0.1] * 20],
+    }
+    merged_26 = _merge_payloads(
+        primary_26,
+        secondary_20,
+        max_results=20,
+        primary_max_results=30,
+    )
+    assert merged_26["ids"][0][:26] == [f"t_{i}" for i in range(26)]
+    assert len(merged_26["ids"][0]) == 36  # 26 targeted + 10 bounded secondary
+    assert merged_26["omitted_by_file"] == {}
+
+    # Bounded primary cap (30) when primary exceeds primary_max_results (35 > 30)
+    primary_35 = {
+        "ids": [[f"t_{i}" for i in range(35)]],
+        "documents": [[f"def targeted_fn_{i}(): return {i}" for i in range(35)]],
+        "metadatas": [
+            [
+                {
+                    "file_path": "backend/app/services/arch_service.py",
+                    "start_line": i * 10 + 1,
+                    "end_line": i * 10 + 10,
+                }
+                for i in range(35)
+            ]
+        ],
+        "distances": [[0.0] * 35],
+        "omitted_by_file": {},
+    }
+    merged_35 = _merge_payloads(
+        primary_35,
+        secondary_20,
+        max_results=20,
+        primary_max_results=30,
+    )
+    assert merged_35["ids"][0][:30] == [f"t_{i}" for i in range(30)]
+    assert len(merged_35["ids"][0]) == 40  # 30 primary + 10 bounded secondary
+    assert merged_35["omitted_by_file"] == {
+        "backend/app/services/arch_service.py": {
+            "file_path": "backend/app/services/arch_service.py",
+            "total_chunks": 35,
+            "returned_chunks": 30,
+            "omitted_chunks": 5,
+            "omitted_line_ranges": ((301, 350),),
+            "unranged_omitted_count": 0,
+        }
+    }
+
+    # 2. End-to-end RAGService.ask() with a single-file architecture query (>20 chunks)
+    arch_chunks = _build_synthetic_chunks(
+        repository_id="acme/arch",
+        repository_name="arch",
+        file_path="backend/app/services/arch_service.py",
+        spans=[(i * 10 + 1, i * 10 + 10) for i in range(25)],
+        id_prefix="arch",
+        content_prefix="arch_step",
+    )
+    router_chunks = _build_synthetic_chunks(
+        repository_id="acme/arch",
+        repository_name="arch",
+        file_path="backend/app/core/router.py",
+        spans=[(1, 10), (11, 20)],
+        id_prefix="router",
+        content_prefix="architecture_route_handler",
+    )
+    model_chunks = _build_synthetic_chunks(
+        repository_id="acme/arch",
+        repository_name="arch",
+        file_path="backend/app/models/order.py",
+        spans=[(1, 10)],
+        id_prefix="order",
+        content_prefix="order_model",
+    )
+
+    all_chunks = arch_chunks + router_chunks + model_chunks
+    chroma = ChromaService(
+        collection_name="test_single_file_analysis_gt20",
+        upsert_batch_size=32,
+        client=chromadb.EphemeralClient(),
+    )
+    emb = LocalEmbeddingService(batch_size=16)
+    _upsert_synthetic_chunks(chroma, emb, all_chunks)
+
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    bm25.build_index("acme/arch", "arch", all_chunks)
+
+    semantic = SemanticSearchService.__new__(SemanticSearchService)
+    semantic.embedding_model = emb
+    semantic.chroma = chroma
+    hybrid = HybridSearchService(
+        semantic_search=semantic,
+        bm25_service=bm25,
+        hybrid_top_k=12,
+    )
+
+    observed_targeted_caps: list[int | None] = []
+    observed_search_caps: list[int | None] = []
+    orig_targeted = hybrid.retrieve_by_files_payload
+    orig_search = hybrid.search
+
+    def _spy_targeted(repo, files, *, repository_id=None, max_results=None):
+        observed_targeted_caps.append(max_results)
+        return orig_targeted(repo, files, repository_id=repository_id, max_results=max_results)
+
+    def _spy_search(*args, **kwargs):
+        observed_search_caps.append(kwargs.get("n_results"))
+        return orig_search(*args, **kwargs)
+
+    monkeypatch.setattr(hybrid, "retrieve_by_files_payload", _spy_targeted)
+    monkeypatch.setattr(hybrid, "search", _spy_search)
+
+    rag = RAGService(search_service=hybrid, profile_service=MagicMock())
+    rag.profile_service.load_profile.return_value = None
+    rag.llm_service = MagicMock()
+    rag.llm_service.num_ctx = 8192
+    rag.llm_service.SYSTEM_PROMPT = "sys"
+    rag.llm_service.generate_answer.return_value = "Architecture answer."
+
+    arch_q = "Explain the architecture of backend/app/services/arch_service.py"
+    assert QuestionClassifier().classify(arch_q) == "architecture"
+    res = rag.ask("acme/arch", arch_q)
+
+    assert observed_targeted_caps == [30]
+    assert observed_search_caps == [20]
+
+    sent_prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "arch_chunk_0_L1_10" in sent_prompt
+    assert "arch_chunk_20_L201_210" in sent_prompt
+    assert "arch_chunk_24_L241_250" in sent_prompt
+    source_paths = {s["file_path"] for s in res["sources"]}
+    assert "backend/app/services/arch_service.py" in source_paths
+    assert "backend/app/core/router.py" in source_paths
+
+    # Multi-file analysis query preserves max_results=20 for retrieve_by_files_payload
+    observed_targeted_caps.clear()
+    observed_search_caps.clear()
+    rag.ask(
+        "acme/arch",
+        "Explain the architecture of backend/app/services/arch_service.py "
+        "and backend/app/core/router.py",
+    )
+    assert observed_targeted_caps == [20]
+    assert observed_search_caps == [20]
+
+
+def test_file_detector_nextjs_route_groups_dynamic_segments_and_non_optional_manifest():
+    detector = FileDetector()
+    manifest = [
+        "app/(workspace)/dashboard/page.tsx",
+        "app/(auth)/login/page.tsx",
+        "src/app/(marketing)/pricing/page.tsx",
+        "app/(workspace)/projects/[projectId]/page.tsx",
+        "app/(admin)/dashboard/page.tsx",
+        "app/settings/page.tsx",
+    ]
+
+    # 1. Raw extraction preserves route groups, dynamic brackets, wrappers & Windows slashes
+    assert (
+        detector.detect("Explain app/(workspace)/dashboard/page.tsx")
+        == "app/(workspace)/dashboard/page.tsx"
+    )
+    assert (
+        detector.detect("Check (app/(auth)/login/page.tsx).")
+        == "app/(auth)/login/page.tsx"
+    )
+    assert (
+        detector.detect("Inspect `src/app/(marketing)/pricing/page.tsx`!")
+        == "src/app/(marketing)/pricing/page.tsx"
+    )
+    assert (
+        detector.detect(r"Explain app\(workspace)\projects\[projectId]\page.tsx")
+        == "app/(workspace)/projects/[projectId]/page.tsx"
+    )
+    assert (
+        detector.detect("Compare (auth)/login/page.tsx and [app/(workspace)/dashboard/page.tsx]")
+        == "(auth)/login/page.tsx"
+    )
+    assert detector.detect_all(
+        "Compare (auth)/login/page.tsx and [app/(workspace)/dashboard/page.tsx]"
+    ) == ["(auth)/login/page.tsx", "app/(workspace)/dashboard/page.tsx"]
+
+    # 2. Exact route-group paths disambiguate matching basenames/suffixes cleanly
+    ws_dash = detector.analyze(
+        "Explain app/(workspace)/dashboard/page.tsx",
+        indexed_files=manifest,
+    )
+    assert ws_dash.is_file_specific is True
+    assert ws_dash.resolved_files == ("app/(workspace)/dashboard/page.tsx",)
+    assert ws_dash.ambiguous_matches == {}
+    assert ws_dash.unresolved_files == ()
+
+    # Suffix without route group reports ambiguity across both groups instead of guessing
+    ambig_dash = detector.analyze("Explain dashboard/page.tsx", indexed_files=manifest)
+    assert ambig_dash.resolved_files == ()
+    assert ambig_dash.ambiguous_matches == {
+        "dashboard/page.tsx": (
+            "app/(admin)/dashboard/page.tsx",
+            "app/(workspace)/dashboard/page.tsx",
+        )
+    }
+
+    # 3. Route groups + dynamic route segments resolve cleanly
+    dyn = detector.analyze(
+        "How does app/(workspace)/projects/[projectId]/page.tsx load project data?",
+        indexed_files=manifest,
+    )
+    assert dyn.resolved_files == ("app/(workspace)/projects/[projectId]/page.tsx",)
+
+    # 4. Route groups are NEVER treated as optional path segments in either direction
+    omitted_group = detector.analyze(
+        "Explain app/dashboard/page.tsx",
+        indexed_files=manifest,
+    )
+    assert omitted_group.resolved_files == ()
+    assert omitted_group.unresolved_files == ("app/dashboard/page.tsx",)
+
+    fabricated_group = detector.analyze(
+        "Explain app/(workspace)/settings/page.tsx",
+        indexed_files=manifest,
+    )
+    assert fabricated_group.resolved_files == ()
+    assert fabricated_group.unresolved_files == ("app/(workspace)/settings/page.tsx",)
+
+    # 5. Prose mentioning route-group concepts or method calls does not trigger false files
+    prose = detector.analyze(
+        "How do route groups such as (workspace) and (auth) work with self.go()?",
+        indexed_files=manifest,
+    )
+    assert prose.is_file_specific is False
+    assert prose.raw_candidates == ()
+    assert prose.resolved_files == ()
+
+
+def _setup_stage2c4_route_group_rag(
+    tmp_path,
+    monkeypatch,
+    *,
+    collection_name: str,
+):
+    monkeypatch.setattr(
+        local_embedding_service,
+        "SentenceTransformer",
+        MagicMock(return_value=_deterministic_encoder()),
+    )
+
+    repo_a = tmp_path / "repo_alice"
+    repo_b = tmp_path / "repo_bob"
+
+    _write(
+        repo_a / "app/(workspace)/dashboard/page.tsx",
+        "export default function AliceWorkspaceDashboard() {\n"
+        "  return 'ALICE_WORKSPACE_DASHBOARD_ONLY';\n"
+        "}\n",
+    )
+    _write(
+        repo_a / "app/(auth)/login/page.tsx",
+        "export default function AliceAuthLogin() {\n"
+        "  return 'ALICE_AUTH_LOGIN_ONLY';\n"
+        "}\n",
+    )
+    _write(
+        repo_a / "src/app/(marketing)/pricing/page.tsx",
+        "export default function AlicePricingPage() {\n"
+        "  return 'ALICE_MARKETING_PRICING_ONLY';\n"
+        "}\n",
+    )
+    _write(
+        repo_a / "app/(workspace)/projects/[projectId]/page.tsx",
+        "export default function AliceProjectDetail({ params }: any) {\n"
+        "  return params.projectId + '_ALICE_PROJECT_DETAIL';\n"
+        "}\n",
+    )
+    _write(
+        repo_a / "app/(workspace)/layout.tsx",
+        "export default function WorkspaceLayout({ children }: any) { return children; }\n",
+    )
+    _write(
+        repo_a / "app/layout.tsx",
+        "export default function RootLayout({ children }: any) { return children; }\n",
+    )
+    _write(
+        repo_a / "lib/auth_overview.ts",
+        "export function authenticateUser() {\n"
+        "  return 'OAuth session authentication handler';\n"
+        "}\n",
+    )
+    # Repository B contains the exact same route-group path with different code
+    _write(
+        repo_b / "app/(workspace)/dashboard/page.tsx",
+        "export default function BobWorkspaceDashboard() {\n"
+        "  return 'BOB_ISOLATED_DASHBOARD_SECRET';\n"
+        "}\n",
+    )
+
+    chroma = ChromaService(
+        collection_name=collection_name,
+        upsert_batch_size=32,
+        client=chromadb.EphemeralClient(),
+    )
+    bm25 = BM25IndexService(storage_dir=tmp_path / "bm25")
+    profiles = RepositoryProfileService(storage_dir=tmp_path / "profiles")
+    emb = LocalEmbeddingService(batch_size=8)
+
+    indexer = RepositoryIndexingService(
+        chunk_service=ChunkService(max_chars=240, min_chars=30, overlap_chars=20),
+        embedding_service=emb,
+        chroma_service=chroma,
+        profile_service=profiles,
+        bm25_service=bm25,
+    )
+    indexer.index_repository(str(repo_a), repository_id="alice/web")
+    indexer.index_repository(str(repo_b), repository_id="bob/web")
+
+    semantic = SemanticSearchService.__new__(SemanticSearchService)
+    semantic.embedding_model = emb
+    semantic.chroma = chroma
+    hybrid = HybridSearchService(
+        semantic_search=semantic,
+        bm25_service=bm25,
+        hybrid_top_k=12,
+    )
+
+    rag = RAGService(search_service=hybrid, profile_service=profiles)
+    rag.llm_service = MagicMock()
+    rag.llm_service.num_ctx = 8192
+    rag.llm_service.SYSTEM_PROMPT = "sys"
+    rag.llm_service.generate_answer.return_value = "Grounded route-group answer."
+
+    observed_targeted: list[tuple[str, tuple[str, ...], int | None]] = []
+    observed_hybrid: list[str] = []
+    orig_targeted = hybrid.retrieve_by_files_payload
+    orig_search = hybrid.search
+
+    def _spy_targeted(repo_name, files, *, repository_id=None, max_results=None):
+        observed_targeted.append((repo_name, tuple(files), max_results))
+        return orig_targeted(
+            repo_name,
+            files,
+            repository_id=repository_id,
+            max_results=max_results,
+        )
+
+    def _spy_search(*args, **kwargs):
+        q = kwargs.get("query") if "query" in kwargs else args[1]
+        observed_hybrid.append(q)
+        return orig_search(*args, **kwargs)
+
+    monkeypatch.setattr(hybrid, "retrieve_by_files_payload", _spy_targeted)
+    monkeypatch.setattr(hybrid, "search", _spy_search)
+    return rag, hybrid, observed_targeted, observed_hybrid
+
+
+def test_rag_stage2c4_route_groups_ambiguous_analysis_intents_and_isolation(
+    tmp_path,
+    monkeypatch,
+):
+    rag, _hybrid, observed_targeted, observed_hybrid = _setup_stage2c4_route_group_rag(
+        tmp_path,
+        monkeypatch,
+        collection_name="test_stage2c4_route_groups",
+    )
+
+    # 1. Explicit file-analysis intents on route-group + dynamic paths use targeted retrieval
+    for q, expected_path, expected_marker in (
+        (
+            "Explain the architecture of app/(workspace)/dashboard/page.tsx",
+            "app/(workspace)/dashboard/page.tsx",
+            "ALICE_WORKSPACE_DASHBOARD_ONLY",
+        ),
+        (
+            "What improvements can be made to app/(auth)/login/page.tsx?",
+            "app/(auth)/login/page.tsx",
+            "ALICE_AUTH_LOGIN_ONLY",
+        ),
+        (
+            "What are the limitations of src/app/(marketing)/pricing/page.tsx?",
+            "src/app/(marketing)/pricing/page.tsx",
+            "ALICE_MARKETING_PRICING_ONLY",
+        ),
+        (
+            "What parameters are used in app/(workspace)/projects/[projectId]/page.tsx?",
+            "app/(workspace)/projects/[projectId]/page.tsx",
+            "_ALICE_PROJECT_DETAIL",
+        ),
+    ):
+        observed_targeted.clear()
+        res = rag.ask("alice/web", q)
+        assert observed_targeted == [("alice/web", (expected_path,), 30)]
+        prompt = rag.llm_service.generate_answer.call_args.args[0]
+        assert expected_marker in prompt
+        assert "BOB_ISOLATED_DASHBOARD_SECRET" not in prompt
+        assert any(src["file_path"] == expected_path for src in res["sources"])
+
+    # 2. Pure-ambiguous file-analysis queries (architecture/improvements/parameters/technology)
+    #    must NOT fall through to generic hybrid retrieval.
+    for ambig_q in (
+        "Explain the architecture connecting page.tsx and layout.tsx",
+        "What improvements can be made to page.tsx?",
+        "What parameters are used in page.tsx?",
+        "What technologies are used in page.tsx?",
+    ):
+        observed_targeted.clear()
+        observed_hybrid.clear()
+        rag.llm_service.generate_answer.reset_mock()
+        ambig_res = rag.ask("alice/web", ambig_q)
+        assert ambig_res["context_used"] == 0
+        assert ambig_res["sources"] == []
+        assert "Multiple files match that filename" in ambig_res["answer"]
+        assert "app/(workspace)/dashboard/page.tsx" in ambig_res["answer"]
+        assert "app/(auth)/login/page.tsx" in ambig_res["answer"]
+        assert observed_targeted == []
+        assert observed_hybrid == []
+        rag.llm_service.generate_answer.assert_not_called()
+
+    # 2b. Mixed resolved + ambiguous analysis query preserves targeted retrieval + ambiguous note
+    observed_targeted.clear()
+    rag.llm_service.generate_answer.reset_mock()
+    mixed_ambig_res = rag.ask(
+        "alice/web",
+        "Explain the architecture connecting app/(auth)/login/page.tsx and layout.tsx",
+    )
+    assert observed_targeted == [("alice/web", ("app/(auth)/login/page.tsx",), 30)]
+    assert mixed_ambig_res["context_used"] >= 1
+    mixed_ambig_prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "ALICE_AUTH_LOGIN_ONLY" in mixed_ambig_prompt
+    assert "Ambiguous filename match(es) in repository: layout.tsx" in mixed_ambig_prompt
+
+    # 3. Missing-only file-analysis query reports missing file honestly without hybrid fallback
+    observed_targeted.clear()
+    observed_hybrid.clear()
+    rag.llm_service.generate_answer.reset_mock()
+    missing_arch = rag.ask(
+        "alice/web",
+        "Explain the architecture of app/(workspace)/nonexistent/page.tsx",
+    )
+    assert missing_arch["context_used"] == 0
+    assert missing_arch["sources"] == []
+    assert "not list" in missing_arch["answer"].lower()
+    assert (
+        "absence cannot be established" in missing_arch["answer"].lower()
+        or "freshness against the current repository has not been checked"
+        in missing_arch["answer"].lower()
+    )
+    assert "app/(workspace)/nonexistent/page.tsx" in missing_arch["answer"]
+    assert observed_targeted == []
+    assert observed_hybrid == []
+    rag.llm_service.generate_answer.assert_not_called()
+
+    # 4. Mixed resolved + missing references keep targeted retrieval + RETRIEVAL NOTES
+    observed_targeted.clear()
+    rag.llm_service.generate_answer.reset_mock()
+    mixed_res = rag.ask(
+        "alice/web",
+        "Explain the architecture of app/(workspace)/dashboard/page.tsx "
+        "and app/(workspace)/missing_panel/page.tsx",
+    )
+    assert observed_targeted == [("alice/web", ("app/(workspace)/dashboard/page.tsx",), 30)]
+    assert mixed_res["context_used"] >= 1
+    mixed_prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "ALICE_WORKSPACE_DASHBOARD_ONLY" in mixed_prompt
+    assert "Requested file(s) not found in indexed repository manifest" in mixed_prompt
+    assert "app/(workspace)/missing_panel/page.tsx" in mixed_prompt
+
+    # 5. Ordinary natural-language question continues using normal hybrid retrieval
+    observed_targeted.clear()
+    observed_hybrid.clear()
+    nl_res = rag.ask("alice/web", "Where is authentication implemented?")
+    assert nl_res["context_used"] >= 1
+    assert observed_targeted == []
+    assert observed_hybrid == ["Where is authentication implemented?"]
+
+    # 6. Repository isolation: bob/web only ever sees Bob's content
+    observed_targeted.clear()
+    rag.llm_service.generate_answer.reset_mock()
+    bob_res = rag.ask("bob/web", "Explain app/(workspace)/dashboard/page.tsx")
+    bob_prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "BOB_ISOLATED_DASHBOARD_SECRET" in bob_prompt
+    assert "ALICE_WORKSPACE_DASHBOARD_ONLY" not in bob_prompt
+    assert bob_res["sources"] == [
+        {"file_path": "app/(workspace)/dashboard/page.tsx", "language": "typescript"}
+    ]
+
+    # 7. Priority preservation under tight budget for resolved route-group file in analysis query
+    observed_targeted.clear()
+    rag.llm_service.num_ctx = 1600
+    tight_res = rag.ask(
+        "alice/web",
+        "Explain the architecture of app/(workspace)/dashboard/page.tsx",
+    )
+    assert tight_res["context_used"] >= 1
+    assert any(
+        src["file_path"] == "app/(workspace)/dashboard/page.tsx"
+        for src in tight_res["sources"]
+    )
+
+
+def test_rag_stage2c4_combined_ambiguous_and_missing_analysis_intent_retrieval_notes(
+    tmp_path,
+    monkeypatch,
+):
+    rag, hybrid, observed_targeted, observed_hybrid = _setup_stage2c4_route_group_rag(
+        tmp_path,
+        monkeypatch,
+        collection_name="test_stage2c4_combined_ambig_missing",
+    )
+
+    query = (
+        "Explain the architecture connecting page.tsx and "
+        "app/(workspace)/nonexistent/page.tsx"
+    )
+    assert QuestionClassifier().classify(query) in RAGService.ANALYSIS_INTENTS
+
+    report, _indexed_files, _profile_files, _profile = rag._resolve_file_detection(
+        "alice/web",
+        query,
+    )
+    assert report.is_file_specific is True
+    assert report.resolved_files == ()
+    assert "page.tsx" in report.ambiguous_matches
+    assert report.ambiguous_matches["page.tsx"] == (
+        "app/(auth)/login/page.tsx",
+        "app/(workspace)/dashboard/page.tsx",
+        "app/(workspace)/projects/[projectId]/page.tsx",
+        "src/app/(marketing)/pricing/page.tsx",
+    )
+    assert report.unresolved_files == ("app/(workspace)/nonexistent/page.tsx",)
+
+    res = rag.ask("alice/web", query)
+
+    assert observed_targeted == []
+    assert observed_hybrid == [query]
+    rag.llm_service.generate_answer.assert_called_once()
+
+    prompt = rag.llm_service.generate_answer.call_args.args[0]
+    assert "RETRIEVAL NOTES:" in prompt
+    assert (
+        "[NOTE: Requested file(s) not found in indexed repository manifest: "
+        "app/(workspace)/nonexistent/page.tsx]"
+    ) in prompt
+    assert "[NOTE: Ambiguous filename match(es) in repository: page.tsx ->" in prompt
+    assert "app/(workspace)/dashboard/page.tsx" in prompt
+    assert "app/(auth)/login/page.tsx" in prompt
+
+    assert "BOB_ISOLATED_DASHBOARD_SECRET" not in prompt
+    assert "BOB_ISOLATED_DASHBOARD_SECRET" not in res["answer"]
+    alice_files = set(hybrid.list_indexed_files("alice/web"))
+    assert res["context_used"] >= 1
+    assert len(res["sources"]) >= 1
+    assert all(src["file_path"] in alice_files for src in res["sources"])
+
+    validated = ChatResponse.model_validate(res)
+    assert set(res.keys()) == {"answer", "context_used", "sources"}
+    assert validated.answer == res["answer"]
+    assert validated.context_used == res["context_used"]
+    assert len(validated.sources) == len(res["sources"])

@@ -44,15 +44,9 @@ def validate_reranker_int_bound(
     minimum: int,
     maximum: int,
 ) -> int:
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, int)
-        or value < minimum
-        or value > maximum
-    ):
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum or value > maximum:
         raise ValueError(
-            f"{field_name} must be an integer between {minimum} and {maximum}, "
-            f"got {value!r}."
+            f"{field_name} must be an integer between {minimum} and {maximum}, got {value!r}."
         )
     return int(value)
 
@@ -66,8 +60,7 @@ def validate_reranker_device(device: str) -> str:
     if normalized.startswith("cuda:") and normalized[5:].isdigit():
         return normalized
     raise ValueError(
-        "device must be 'cpu', 'cuda', 'cuda:<index>', 'mps', or 'auto', "
-        f"got {device!r}."
+        f"device must be 'cpu', 'cuda', 'cuda:<index>', 'mps', or 'auto', got {device!r}."
     )
 
 
@@ -193,9 +186,7 @@ class LocalRerankerService:
     ) -> None:
         raw_model = settings.RERANKER_MODEL if model_name is None else model_name
         raw_candidates = (
-            settings.RERANKER_CANDIDATE_COUNT
-            if candidate_count is None
-            else candidate_count
+            settings.RERANKER_CANDIDATE_COUNT if candidate_count is None else candidate_count
         )
         raw_batch = settings.RERANKER_BATCH_SIZE if batch_size is None else batch_size
         raw_max_len = settings.RERANKER_MAX_LENGTH if max_length is None else max_length

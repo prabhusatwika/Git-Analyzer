@@ -30,7 +30,7 @@ def test_no_duplicate_api_routes():
     assert counts[("GET", "/api/v1/chat/")] == 1
     assert counts[("POST", "/api/v1/search")] == 1
     assert counts[("GET", "/api/v1/search/")] == 1
-    assert counts[("GET", "/api/v1/search/debug/{repository_name}")] == 1
+    assert ("GET", "/api/v1/search/debug/{repository_name}") not in counts
     assert counts[("GET", "/health")] == 1
 
 
@@ -40,4 +40,4 @@ def test_openapi_schema_loads_and_contains_expected_paths(client):
     paths = response.json()["paths"]
     assert "post" in paths["/api/v1/chat"]
     assert "post" in paths["/api/v1/search"]
-    assert "get" in paths["/api/v1/search/debug/{repository_name}"]
+    assert "/api/v1/search/debug/{repository_name}" not in paths

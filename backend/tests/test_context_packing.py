@@ -16,6 +16,7 @@ from app.services.embeddings.local_embedding_service import (
 from app.services.indexing.repo_profile_service import RepositoryProfileService
 from app.services.indexing.repository_indexing_service import RepositoryIndexingService
 from app.services.rag.context_packer import (
+    FileOmissionSummary,
     compute_context_char_budget,
     pack_context,
 )
@@ -985,3 +986,997 @@ def test_tight_budget_truncates_top_ranked_unit_before_lower_rank_fallback():
         assert packed.sources == [
             {"file_path": "backend/app/services/prediction.py", "language": "python"}
         ]
+
+
+def test_pack_context_tracks_partial_file_budget_omissions_and_ignores_retrieval_omissions():
+    # Five non-contiguous chunks of risk.py; tight budget retains chunks 0 & 1 and drops 2, 3, 4.
+    # Chunks 2 (L30-L40) and 3 (L41-L55) are contiguous -> coalesce to (30, 55),
+    # while chunk 4 (L70-L85) leaves a genuine gap (56-69) and stays separate.
+    body_pad = "\n".join(f"    v_{k} = {k} * 123456" for k in range(1, 10))
+    chunks = [
+        {
+            "id": "r0",
+            "doc": f"def step_0():\n{body_pad}",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/risk.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 10,
+                "symbol_name": "step_0",
+                "chunk_type": "function",
+            },
+        },
+        {
+            "id": "r1",
+            "doc": f"def step_1():\n{body_pad}",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/risk.py",
+                "language": "python",
+                "start_line": 15,
+                "end_line": 24,
+                "symbol_name": "step_1",
+                "chunk_type": "function",
+            },
+        },
+        {
+            "id": "r2",
+            "doc": f"def step_2():\n{body_pad}",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/risk.py",
+                "language": "python",
+                "start_line": 30,
+                "end_line": 40,
+                "symbol_name": "step_2",
+                "chunk_type": "function",
+            },
+        },
+        {
+            "id": "r3",
+            "doc": f"def step_3():\n{body_pad}",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/risk.py",
+                "language": "python",
+                "start_line": 38,
+                "end_line": 55,
+                "symbol_name": "step_3",
+                "chunk_type": "function",
+            },
+        },
+        {
+            "id": "r4",
+            "doc": f"def step_4():\n{body_pad}",
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/risk.py",
+                "language": "python",
+                "start_line": 70,
+                "end_line": 85,
+                "symbol_name": "step_4",
+                "chunk_type": "function",
+            },
+        },
+    ]
+    payload = _make_search_payload(chunks)
+    # Stage 2C.2a retrieval-stage omissions on another file must NOT leak into packing omissions.
+    payload["omitted_by_file"] = {
+        "backend/app/services/other.py": {
+            "file_path": "backend/app/services/other.py",
+            "total_chunks": 20,
+            "returned_chunks": 12,
+            "omitted_chunks": 8,
+            "omitted_line_ranges": ((100, 180),),
+            "unranged_omitted_count": 0,
+        }
+    }
+
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/demo",
+        max_context_chars=860,
+    )
+
+    assert packed.context_used == 2
+    assert packed.dropped_budget_count == 3
+    assert ("acme/demo", "backend/app/services/other.py") not in packed.omitted_file_ranges
+    assert packed.omitted_file_ranges == {
+        ("acme/demo", "backend/app/services/risk.py"): ((30, 55), (70, 85))
+    }
+    assert len(packed.omitted_files) == 1
+    summary = packed.omitted_files[0]
+    assert isinstance(summary, FileOmissionSummary)
+    assert summary.file_path == "backend/app/services/risk.py"
+    assert summary.repository_id == "acme/demo"
+    assert summary.total_candidate_chunks == 5
+    assert summary.retained_chunks == 2
+    assert summary.omitted_chunks == 3
+    assert summary.shown_line_ranges == ((1, 10), (15, 24))
+    assert summary.omitted_line_ranges == ((30, 55), (70, 85))
+    assert summary.unranged_omitted_count == 0
+    assert summary.all_chunks_omitted is False
+    assert summary.has_inline_truncation is False
+
+
+def test_pack_context_tracks_priority_allocation_partial_and_full_omissions():
+    prio_alpha = [
+        {
+            "id": f"pa_{i}",
+            "doc": "\n".join(
+                [f"def alpha_fn_{i}(x: int) -> int:"]
+                + [f"    line_{j} = x + {j} * 123456789" for j in range(1, 16)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/alpha.py",
+                "language": "python",
+                "start_line": i * 20 + 1,
+                "end_line": i * 20 + 16,
+                "symbol_name": f"alpha_fn_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(5)
+    ]
+    sec_helper = [
+        {
+            "id": f"sh_{i}",
+            "doc": "\n".join(
+                [f"def helper_fn_{i}(y: int) -> int:"]
+                + [f"    val_{j} = y + {j} * 987654321" for j in range(1, 12)]
+            ),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/utils/helper.py",
+                "language": "python",
+                "start_line": i * 15 + 1,
+                "end_line": i * 15 + 12,
+                "symbol_name": f"helper_fn_{i}",
+                "chunk_type": "function",
+            },
+        }
+        for i in range(4)
+    ]
+
+    # Priority cap (65% of 2200) stops alpha.py early while helper.py gets >=35%.
+    packed = pack_context(
+        search_results=_make_search_payload(prio_alpha + sec_helper),
+        default_repository="acme/demo",
+        max_context_chars=2200,
+        priority_files=["backend/app/services/alpha.py"],
+    )
+    by_path = {s.file_path: s for s in packed.omitted_files}
+    assert "backend/app/services/alpha.py" in by_path
+    alpha_sum = by_path["backend/app/services/alpha.py"]
+    assert alpha_sum.is_priority is True
+    assert alpha_sum.total_candidate_chunks == 5
+    assert 1 <= alpha_sum.retained_chunks < 5
+    assert alpha_sum.retained_chunks + alpha_sum.omitted_chunks == 5
+    assert alpha_sum.omitted_line_ranges
+
+    # When tight budget leaves 0 chunks for a requested priority file (beta.py), it is reported
+    # with all_chunks_omitted=True, while an unrequested 100%-dropped background file is ignored.
+    prio_beta = [
+        {
+            "id": "pb_0",
+            "doc": "def beta_fn():\n" + "\n".join(f"    b_{j} = {j} * 9999" for j in range(12)),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/services/beta.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 13,
+                "symbol_name": "beta_fn",
+                "chunk_type": "function",
+            },
+        }
+    ]
+    bg_file = [
+        {
+            "id": "bg_0",
+            "doc": "def bg_fn():\n" + "\n".join(f"    z_{j} = {j} * 8888" for j in range(12)),
+            "meta": {
+                "repository_id": "acme/demo",
+                "file_path": "backend/app/utils/bg.py",
+                "language": "python",
+                "start_line": 1,
+                "end_line": 13,
+                "symbol_name": "bg_fn",
+                "chunk_type": "function",
+            },
+        }
+    ]
+    tight = pack_context(
+        search_results=_make_search_payload(prio_alpha[:1] + prio_beta + bg_file),
+        default_repository="acme/demo",
+        max_context_chars=450,
+        priority_files=[
+            "backend/app/services/alpha.py",
+            "backend/app/services/beta.py",
+        ],
+    )
+    tight_by_path = {s.file_path: s for s in tight.omitted_files}
+    assert "backend/app/services/beta.py" in tight_by_path
+    assert tight_by_path["backend/app/services/beta.py"].all_chunks_omitted is True
+    assert tight_by_path["backend/app/services/beta.py"].omitted_line_ranges == ((1, 13),)
+    assert "backend/app/utils/bg.py" not in tight_by_path
+
+
+def test_pack_context_tracks_truncated_chunk_unrepresented_lines_and_excluded_merged_tail():
+    # Case 1: Single chunk L101-L140 truncated -> only unrepresented tail lines omitted.
+    lines = [f"value_{i:02d} = compute({i})" for i in range(1, 41)]
+    single_payload = _make_search_payload(
+        [
+            {
+                "id": "huge_1",
+                "doc": "\n".join(lines),
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/huge.py",
+                    "language": "python",
+                    "start_line": 101,
+                    "end_line": 140,
+                    "symbol_name": "huge_func",
+                    "chunk_type": "function",
+                },
+            }
+        ]
+    )
+    packed_single = pack_context(
+        search_results=single_payload,
+        default_repository="acme/demo",
+        max_context_chars=520,
+    )
+    assert packed_single.truncated_unit_count == 1
+    shown_end = packed_single.units[0].end_line
+    assert shown_end is not None and 101 <= shown_end < 140
+    assert len(packed_single.omitted_files) == 1
+    huge_sum = packed_single.omitted_files[0]
+    assert huge_sum.has_inline_truncation is True
+    assert huge_sum.total_candidate_chunks == 1
+    assert huge_sum.retained_chunks == 1
+    assert huge_sum.omitted_chunks == 0
+    assert huge_sum.shown_line_ranges == ((101, shown_end),)
+    assert huge_sum.omitted_line_ranges == ((shown_end + 1, 140),)
+
+    # Case 2: Two adjacent chunks merge (L1-L15 and L16-L30), then truncation cuts off L16-L30.
+    part1 = "\n".join(f"step_{i:02d} = run_long_pipeline_stage({i})" for i in range(1, 16))
+    part2 = "\n".join(f"step_{i:02d} = run_long_pipeline_stage({i})" for i in range(16, 31))
+    merged_payload = _make_search_payload(
+        [
+            {
+                "id": "m1",
+                "doc": part1,
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/pipeline.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 15,
+                    "chunk_index": 0,
+                    "symbol_name": "pipeline",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "m2",
+                "doc": part2,
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/pipeline.py",
+                    "language": "python",
+                    "start_line": 16,
+                    "end_line": 30,
+                    "chunk_index": 1,
+                    "symbol_name": "pipeline",
+                    "chunk_type": "function",
+                },
+            },
+        ]
+    )
+    packed_merged = pack_context(
+        search_results=merged_payload,
+        default_repository="acme/demo",
+        max_context_chars=520,
+    )
+    assert packed_merged.truncated_unit_count == 1
+    p_end = packed_merged.units[0].end_line
+    assert p_end is not None and p_end < 16
+    p_sum = packed_merged.omitted_files[0]
+    assert p_sum.total_candidate_chunks == 2
+    assert p_sum.retained_chunks == 1
+    assert p_sum.omitted_chunks == 1  # m2 (L16-L30) was completely excluded by truncation
+    assert p_sum.omitted_line_ranges == ((p_end + 1, 30),)
+
+
+def test_pack_context_subtracts_covered_lines_handles_invalid_metadata_and_avoids_double_counting():
+    block = "\n".join(f"    item_{i} = {i} * 12345" for i in range(1, 20))
+    payload = _make_search_payload(
+        [
+            # Kept: L1-L20
+            {
+                "id": "k1",
+                "doc": f"def kept_first():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 20,
+                    "symbol_name": "kept_first",
+                    "chunk_type": "function",
+                },
+            },
+            # Exact duplicate of k1 by chunk_id -> deduplicated before candidate tracking
+            {
+                "id": "k1",
+                "doc": f"def kept_first():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 20,
+                    "symbol_name": "kept_first",
+                    "chunk_type": "function",
+                },
+            },
+            # Kept: non-adjacent small chunk L25-L30 (fits before remaining big dropped chunks)
+            {
+                "id": "k2",
+                "doc": "def kept_mid():\n    return True",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 25,
+                    "end_line": 30,
+                    "symbol_name": "kept_mid",
+                    "chunk_type": "function",
+                },
+            },
+            # Dropped overlapping chunk covering L15-L40: subtracting L1-L20 and L25-L30
+            # must yield (21, 24) and (31, 40) without reporting covered lines or bridging!
+            {
+                "id": "d_overlap",
+                "doc": f"def dropped_big():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 15,
+                    "end_line": 40,
+                    "symbol_name": "dropped_big",
+                    "chunk_type": "function",
+                },
+            },
+            # Second dropped chunk covering L31-L40 -> must coalesce cleanly
+            {
+                "id": "d_dup_range",
+                "doc": f"def dropped_dup_range():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 31,
+                    "end_line": 40,
+                    "symbol_name": "dropped_dup_range",
+                    "chunk_type": "function",
+                },
+            },
+            # Dropped chunk with missing line bounds
+            {
+                "id": "d_missing",
+                "doc": f"def dropped_missing():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                },
+            },
+            # Dropped chunk with reversed invalid line bounds (end < start)
+            {
+                "id": "d_reversed",
+                "doc": f"def dropped_reversed():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": 60,
+                    "end_line": 50,
+                    "symbol_name": "dropped_reversed",
+                    "chunk_type": "function",
+                },
+            },
+            # Dropped chunk with bool / non-positive line bounds
+            {
+                "id": "d_invalid",
+                "doc": f"def dropped_invalid():\n{block}",
+                "meta": {
+                    "repository_id": "acme/demo",
+                    "file_path": "src/overlap.py",
+                    "language": "python",
+                    "start_line": True,
+                    "end_line": 0,
+                    "symbol_name": "dropped_invalid",
+                    "chunk_type": "function",
+                },
+            },
+        ]
+    )
+
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/demo",
+        max_context_chars=900,
+    )
+    assert packed.deduplicated_count == 1
+    assert [u.symbol_name for u in packed.units] == ["kept_first", "kept_mid"]
+    assert len(packed.omitted_files) == 1
+    summary = packed.omitted_files[0]
+    assert summary.total_candidate_chunks == 7  # duplicate k1 not double-counted
+    assert summary.retained_chunks == 2
+    assert summary.omitted_chunks == 5
+    assert summary.shown_line_ranges == ((1, 20), (25, 30))
+    assert summary.omitted_line_ranges == ((21, 24), (31, 40))
+    assert summary.unranged_omitted_count == 3
+
+
+def test_pack_context_multiple_files_deterministic_repository_scoped_omissions():
+    small = "\n".join(f"x_{i} = {i}" for i in range(5))
+    big = "\n".join(f"long_stmt_{i} = {i} * 987654321" for i in range(1, 20))
+    # Two repositories share identical file path `src/shared.py` with opposite kept/omitted spans;
+    # alice's retained L1-L10 must NOT subtract from bob's omitted L1-L10, and vice versa.
+    payload = _make_search_payload(
+        [
+            {
+                "id": "alice_shared_keep",
+                "doc": f"def alice_keep():\n{small}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 10,
+                    "symbol_name": "alice_keep",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "bob_shared_keep",
+                "doc": f"def bob_keep():\n{small}",
+                "meta": {
+                    "repository_id": "bob/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 30,
+                    "end_line": 40,
+                    "symbol_name": "bob_keep",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "alice_extra_keep",
+                "doc": f"def alice_extra():\n{small}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/alice_only.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 6,
+                    "symbol_name": "alice_extra",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "alice_shared_drop",
+                "doc": f"def alice_drop():\n{big}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 30,
+                    "end_line": 40,
+                    "symbol_name": "alice_drop",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "bob_shared_drop",
+                "doc": f"def bob_drop():\n{big}",
+                "meta": {
+                    "repository_id": "bob/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 10,
+                    "symbol_name": "bob_drop",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "alice_extra_drop",
+                "doc": f"def alice_extra_drop():\n{big}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/alice_only.py",
+                    "language": "python",
+                    "start_line": 10,
+                    "end_line": 25,
+                    "symbol_name": "alice_extra_drop",
+                    "chunk_type": "function",
+                },
+            },
+        ]
+    )
+
+    packed_a = pack_context(
+        search_results=payload,
+        default_repository="alice/app",
+        max_context_chars=820,
+    )
+    packed_b = pack_context(
+        search_results=payload,
+        default_repository="alice/app",
+        max_context_chars=820,
+    )
+    assert packed_a.omitted_files == packed_b.omitted_files
+    assert packed_a.omitted_file_ranges == packed_b.omitted_file_ranges
+    assert packed_a.omitted_file_ranges == {
+        ("alice/app", "src/shared.py"): ((30, 40),),
+        ("bob/app", "src/shared.py"): ((1, 10),),
+        ("alice/app", "src/alice_only.py"): ((10, 25),),
+    }
+    assert "src/shared.py" not in packed_a.omitted_file_ranges
+    assert [
+        (s.repository_id, s.file_path, s.omitted_line_ranges)
+        for s in packed_a.omitted_files
+    ] == [
+        ("alice/app", "src/shared.py", ((30, 40),)),
+        ("bob/app", "src/shared.py", ((1, 10),)),
+        ("alice/app", "src/alice_only.py", ((10, 25),)),
+    ]
+
+
+def test_pack_context_repository_scoped_priority_and_independent_omitted_file_ranges():
+    small = "\n".join(f"v_{i} = {i}" for i in range(4))
+    big = "\n".join(f"detail_{i} = {i} * 987654321" for i in range(1, 18))
+
+    # Case 1: Both alice/app (default_repository) and bob/app share `src/shared.py`.
+    # Priority request for `src/shared.py` under `Alice/App` (case-insensitive)
+    # must mark ONLY alice/app as is_priority=True, keeping omitted_file_ranges separate.
+    payload = _make_search_payload(
+        [
+            {
+                "id": "bob_keep",
+                "doc": f"def bob_keep():\n{small}",
+                "meta": {
+                    "repository_id": "bob/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 8,
+                    "symbol_name": "bob_keep",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "bob_drop",
+                "doc": f"def bob_drop():\n{big}",
+                "meta": {
+                    "repository_id": "bob/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 20,
+                    "end_line": 36,
+                    "symbol_name": "bob_drop",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "alice_keep",
+                "doc": f"def alice_keep():\n{small}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 10,
+                    "end_line": 18,
+                    "symbol_name": "alice_keep",
+                    "chunk_type": "function",
+                },
+            },
+            {
+                "id": "alice_drop",
+                "doc": f"def alice_drop():\n{big}",
+                "meta": {
+                    "repository_id": "alice/app",
+                    "file_path": "src/shared.py",
+                    "language": "python",
+                    "start_line": 50,
+                    "end_line": 68,
+                    "symbol_name": "alice_drop",
+                    "chunk_type": "function",
+                },
+            },
+        ]
+    )
+
+    packed_1 = pack_context(
+        search_results=payload,
+        default_repository="Alice/App",
+        max_context_chars=750,
+        priority_files=["src/shared.py"],
+    )
+    packed_2 = pack_context(
+        search_results=payload,
+        default_repository="Alice/App",
+        max_context_chars=750,
+        priority_files=["src/shared.py"],
+    )
+    assert packed_1.omitted_files == packed_2.omitted_files
+    assert packed_1.omitted_file_ranges == packed_2.omitted_file_ranges
+
+    # alice/app priority file is ordered first with is_priority=True;
+    # bob/app matching path keeps is_priority=False and separate ranges.
+    assert [
+        (s.repository_id, s.file_path, s.is_priority, s.omitted_line_ranges)
+        for s in packed_1.omitted_files
+    ] == [
+        ("alice/app", "src/shared.py", True, ((50, 68),)),
+        ("bob/app", "src/shared.py", False, ((20, 36),)),
+    ]
+    assert packed_1.omitted_file_ranges == {
+        ("alice/app", "src/shared.py"): ((50, 68),),
+        ("bob/app", "src/shared.py"): ((20, 36),),
+    }
+
+    # Case 2: If another repo's matching path is 100% dropped for tight budget,
+    # it must NOT be treated as a priority file or emitted as all_chunks_omitted=True.
+    tight_other_repo = pack_context(
+        search_results=_make_search_payload(
+            [
+                {
+                    "id": "alice_only",
+                    "doc": f"def alice_main():\n{small}",
+                    "meta": {
+                        "repository_id": "alice/app",
+                        "file_path": "src/shared.py",
+                        "language": "python",
+                        "start_line": 1,
+                        "end_line": 5,
+                        "symbol_name": "alice_main",
+                        "chunk_type": "function",
+                    },
+                },
+                {
+                    "id": "bob_same_path",
+                    "doc": f"def bob_main():\n{big}",
+                    "meta": {
+                        "repository_id": "bob/app",
+                        "file_path": "src/shared.py",
+                        "language": "python",
+                        "start_line": 1,
+                        "end_line": 18,
+                        "symbol_name": "bob_main",
+                        "chunk_type": "function",
+                    },
+                },
+            ]
+        ),
+        default_repository="alice/app",
+        max_context_chars=520,
+        priority_files=["src/shared.py"],
+    )
+    assert tight_other_repo.context_used == 1
+    assert tight_other_repo.units[0].repository_id == "alice/app"
+    assert tight_other_repo.omitted_files == ()
+    assert tight_other_repo.omitted_file_ranges == {}
+
+
+def test_q3_and_q11_large_early_chunks_do_not_starve_later_relevant_files():
+    large_fe_1 = "\n".join(f"const row_{i} = 'fe_item_{i}_padding_text';" for i in range(1, 70))
+    large_fe_2 = "\n".join(f"const card_{i} = 'card_item_{i}_padding_text';" for i in range(1, 70))
+    large_fe_3 = "\n".join(f"const bar_{i} = 'bar_item_{i}_padding_text';" for i in range(1, 70))
+    router_code = "@router.get('/stock/{symbol}')\ndef get_stock(symbol: str):\n    return {}"
+    pred_code = "class PredictionService:\n    def predict(self):\n        return 100.0"
+
+    payload = _make_search_payload(
+        [
+            {
+                "id": "fe1",
+                "doc": large_fe_1,
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": "src/components/search.tsx",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "end_line": 69,
+                },
+            },
+            {
+                "id": "fe2",
+                "doc": large_fe_2,
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": "src/components/hero.tsx",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "end_line": 69,
+                },
+            },
+            {
+                "id": "fe3",
+                "doc": large_fe_3,
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": "src/app/page.tsx",
+                    "language": "typescript",
+                    "start_line": 1,
+                    "end_line": 69,
+                },
+            },
+            {
+                "id": "be_router",
+                "doc": router_code,
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": "backend/app/routers/stock.py",
+                    "language": "python",
+                    "start_line": 10,
+                    "end_line": 12,
+                },
+            },
+            {
+                "id": "be_pred",
+                "doc": pred_code,
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": "backend/app/services/prediction.py",
+                    "language": "python",
+                    "start_line": 12,
+                    "end_line": 14,
+                },
+            },
+        ]
+    )
+
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/stock",
+        max_context_chars=4000,
+    )
+    packed_files = [u.file_path for u in packed.units]
+    assert "backend/app/routers/stock.py" in packed_files
+    assert "backend/app/services/prediction.py" in packed_files
+    assert packed.used_chars <= 4000
+    # Any truncated early unit must keep exact line-count consistency
+    for u in packed.units:
+        if u.truncated and u.start_line is not None and u.end_line is not None:
+            assert len(u.content.splitlines()) == (u.end_line - u.start_line + 1)
+
+
+def test_pack_context_exclusion_diagnostics_and_boundary_conditions():
+    payload = _make_search_payload(
+        [
+            {
+                "id": "empty_1",
+                "doc": "   \n",
+                "meta": {"repository_id": "acme/repo", "file_path": "src/empty.py"},
+            },
+            {
+                "id": "dup_1",
+                "doc": "def a():\n    return 1",
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/a.py",
+                    "start_line": 1,
+                    "end_line": 2,
+                },
+            },
+            {
+                "id": "dup_1",
+                "doc": "def a():\n    return 1",
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/a.py",
+                    "start_line": 1,
+                    "end_line": 2,
+                },
+            },
+            {
+                "id": "adj_2",
+                "doc": "def b():\n    return 2",
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/a.py",
+                    "start_line": 3,
+                    "end_line": 4,
+                },
+            },
+            {
+                "id": "bad_meta",
+                "doc": "def c():\n    return 3",
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/c.py",
+                    "start_line": 10,
+                    "end_line": 5,
+                },
+            },
+            {
+                "id": "too_big",
+                "doc": "\n".join(f"x_{i} = {i}" for i in range(40)),
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/big.py",
+                    "start_line": 1,
+                    "end_line": 40,
+                },
+            },
+        ]
+    )
+
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/repo",
+        max_context_chars=350,
+    )
+    reasons = {r.reason for r in packed.exclusion_records}
+    assert "empty" in reasons
+    assert "duplicate" in reasons
+    assert "merged" in reasons
+    assert "invalid_metadata" in reasons
+    assert reasons & {"budget", "unit_size_limit"}
+    assert packed.used_chars <= 350
+
+    # Exact budget boundary vs 1 character below
+    unit_payload = _make_search_payload(
+        [
+            {
+                "id": "u1",
+                "doc": "def exact():\n    return 42",
+                "meta": {
+                    "repository_id": "acme/repo",
+                    "file_path": "src/exact.py",
+                    "start_line": 1,
+                    "end_line": 2,
+                },
+            }
+        ]
+    )
+    full = pack_context(
+        search_results=unit_payload,
+        default_repository="acme/repo",
+        max_context_chars=1000,
+    )
+    exact_fit = pack_context(
+        search_results=unit_payload,
+        default_repository="acme/repo",
+        max_context_chars=full.used_chars,
+    )
+    assert exact_fit.context_used == 1
+    assert exact_fit.units[0].truncated is False
+
+    one_char_less = pack_context(
+        search_results=unit_payload,
+        default_repository="acme/repo",
+        max_context_chars=full.used_chars - 1,
+    )
+    assert one_char_less.used_chars <= full.used_chars - 1
+
+
+def _make_q18_like_payload():
+    shared_56_66 = [
+        "    # line 56: shared prep",
+        "    # line 57: shared prep",
+        "    model = RandomForestRegressor(n_estimators=100, random_state=42)",
+        "    model.fit(X, y)",
+    ] + [f"    # line {ln}: post fit" for ln in range(60, 67)]
+    lines_16_66 = [f"    # line {ln}: feature prep" for ln in range(16, 56)] + shared_56_66
+    lines_56_89 = shared_56_66 + [f"    # line {ln}: return payload" for ln in range(67, 90)]
+
+    items = [
+        {
+            "id": "pred_16_66",
+            "doc": "\n".join(lines_16_66),
+            "meta": {
+                "repository_id": "acme/stock",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 16,
+                "end_line": 66,
+                "symbol_name": "PredictionService.predict_next_day",
+                "chunk_type": "method",
+            },
+        },
+        {
+            "id": "pred_56_89",
+            "doc": "\n".join(lines_56_89),
+            "meta": {
+                "repository_id": "acme/stock",
+                "file_path": "backend/app/services/prediction.py",
+                "language": "python",
+                "start_line": 56,
+                "end_line": 89,
+                "symbol_name": "PredictionService.predict_next_day",
+                "chunk_type": "method",
+            },
+        },
+    ]
+    for i in range(1, 12):
+        pad = "\n".join(f"    val_{j:02d} = compute_metric({j})" for j in range(1, 15))
+        items.append(
+            {
+                "id": f"other_{i}",
+                "doc": f"def helper_{i}():\n{pad}\n    return {i}",
+                "meta": {
+                    "repository_id": "acme/stock",
+                    "file_path": f"backend/app/services/other_{i}.py",
+                    "language": "python",
+                    "start_line": 1,
+                    "end_line": 16,
+                    "symbol_name": f"helper_{i}",
+                    "chunk_type": "function",
+                },
+            }
+        )
+    return _make_search_payload(items)
+
+
+def test_q18_stage1_truncated_tail_with_model_fit_is_backfilled_with_exact_lines():
+    payload = _make_q18_like_payload()
+    packed = pack_context(
+        search_results=payload,
+        default_repository="acme/stock",
+        max_context_chars=10000,
+    )
+    assert packed.used_chars <= 10000
+    assert packed.merged_count == 1
+    assert "model.fit(X, y)" in packed.formatted_context
+    assert "RandomForestRegressor" in packed.formatted_context
+
+    pred_units = [
+        u for u in packed.units if u.file_path == "backend/app/services/prediction.py"
+    ]
+    assert len(pred_units) == 2
+    head, tail = pred_units[0], pred_units[1]
+    assert head.start_line == 16
+    assert head.end_line is not None
+    assert tail.start_line == head.end_line + 1
+    assert tail.end_line is not None and 59 <= tail.end_line <= 89
+    # No duplicate lines between head and tail, and line 59 (model.fit) is inside tail
+    assert any(
+        u.start_line is not None and u.end_line is not None and u.start_line <= 59 <= u.end_line
+        for u in pred_units
+        if "model.fit(X, y)" in u.content
+    )
+    for u in pred_units:
+        assert len(u.content.splitlines()) == (u.end_line - u.start_line + 1)
+
+
+def test_q18_omitted_tail_backfill_is_deterministic_and_budget_bounded():
+    payload = _make_q18_like_payload()
+    r1 = pack_context(
+        search_results=payload,
+        default_repository="acme/stock",
+        max_context_chars=10000,
+    )
+    r2 = pack_context(
+        search_results=payload,
+        default_repository="acme/stock",
+        max_context_chars=10000,
+    )
+    assert r1.formatted_context == r2.formatted_context
+    assert r1.units == r2.units
+
+    # Under a tight budget where tail does not fit, budget must still be strictly respected.
+    tight = pack_context(
+        search_results=payload,
+        default_repository="acme/stock",
+        max_context_chars=2400,
+    )
+    assert tight.used_chars <= 2400
+    assert tight.context_used >= 1

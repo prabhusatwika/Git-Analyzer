@@ -20,9 +20,7 @@ class ChromaService:
         client: Any = None,
     ):
         resolved_batch_size = (
-            settings.VECTOR_UPSERT_BATCH_SIZE
-            if upsert_batch_size is None
-            else upsert_batch_size
+            settings.VECTOR_UPSERT_BATCH_SIZE if upsert_batch_size is None else upsert_batch_size
         )
         if (
             isinstance(resolved_batch_size, bool)
@@ -34,11 +32,7 @@ class ChromaService:
             )
         self.upsert_batch_size = resolved_batch_size
 
-        self.client = (
-            client
-            if client is not None
-            else chromadb.PersistentClient(path=str(path))
-        )
+        self.client = client if client is not None else chromadb.PersistentClient(path=str(path))
         self.collection = self.client.get_or_create_collection(name=collection_name)
 
     def add_embedding(
@@ -119,8 +113,10 @@ class ChromaService:
         elif repository_name is not None:
             where = {"repository": repository_name}
 
-        result = self.collection.get(where=where, include=[]) if where else self.collection.get(
-            include=[]
+        result = (
+            self.collection.get(where=where, include=[])
+            if where
+            else self.collection.get(include=[])
         )
         return list(result.get("ids") or [])
 

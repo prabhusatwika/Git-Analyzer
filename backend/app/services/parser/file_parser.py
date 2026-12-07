@@ -287,10 +287,7 @@ class _GitIgnoreMatcher:
                 return (
                     fnmatch.fnmatchcase(rel_subpath, sub)
                     or fnmatch.fnmatchcase(rel_subpath, f"*/{sub}")
-                    or any(
-                        fnmatch.fnmatchcase(part, sub)
-                        for part in rel_subpath.split("/")
-                    )
+                    or any(fnmatch.fnmatchcase(part, sub) for part in rel_subpath.split("/"))
                 )
             return fnmatch.fnmatchcase(rel_subpath, pattern)
 
@@ -341,9 +338,7 @@ class FileParser:
             else max_file_size_bytes
         )
         self.max_total_bytes = (
-            settings.INDEX_MAX_TOTAL_BYTES
-            if max_total_bytes is None
-            else max_total_bytes
+            settings.INDEX_MAX_TOTAL_BYTES if max_total_bytes is None else max_total_bytes
         )
 
     @staticmethod
@@ -371,8 +366,7 @@ class FileParser:
             return "minified or bundled file"
 
         if any(
-            token in lower_name
-            for token in ("secret", "credential", "private_key", "private-key")
+            token in lower_name for token in ("secret", "credential", "private_key", "private-key")
         ) and suffix in (CONFIG_EXTENSIONS | {".txt", ".sh", ".env", ""}):
             return "potential secret or credential file"
 
@@ -472,9 +466,7 @@ class FileParser:
         ):
             current_dir = Path(dirpath)
             rel_dir = (
-                ""
-                if current_dir == repository
-                else current_dir.relative_to(repository).as_posix()
+                "" if current_dir == repository else current_dir.relative_to(repository).as_posix()
             )
 
             gitignore_file = current_dir / ".gitignore"
@@ -504,9 +496,7 @@ class FileParser:
                     continue
                 seen_paths.add(resolved_file)
 
-                rel_posix = (
-                    f"{rel_dir}/{fname}" if rel_dir else fname
-                )
+                rel_posix = f"{rel_dir}/{fname}" if rel_dir else fname
 
                 if matcher.is_ignored(rel_posix, is_dir=False):
                     self._record_skip(result, file_path, "gitignore", "ignored by .gitignore")
@@ -596,12 +586,11 @@ class FileParser:
     def get_source_files(self, repository_path: str) -> list[Path]:
         return [info.path for info in self.discover_files(repository_path).files]
 
-    def read_file(self, file_path: Path) -> str:
+    def read_file(self, file_path: Path | str) -> str:
         try:
-            if (
-                self.max_file_size_bytes > 0
-                and file_path.stat().st_size > self.max_file_size_bytes
-            ):
+            if isinstance(file_path, str):
+                file_path = Path(file_path)
+            if self.max_file_size_bytes > 0 and file_path.stat().st_size > self.max_file_size_bytes:
                 logger.warning(
                     "Skipping file read for %s: file exceeds max_file_size_bytes (%d).",
                     file_path,

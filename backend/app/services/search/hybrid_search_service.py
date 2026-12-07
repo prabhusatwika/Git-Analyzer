@@ -29,6 +29,7 @@ def _has_callable_attr(obj: object, name: str) -> bool:
         return name in vars(obj) or name in children or name in mock_methods
     return callable(getattr(obj, name, None))
 
+
 logger = logging.getLogger(__name__)
 
 SUPPORTED_FUSION_METHODS = ("rrf", "weighted")
@@ -54,9 +55,7 @@ def _validate_rrf_k(rrf_k: int) -> int:
 
 def _validate_max_chunks_per_file(value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(
-            f"max_chunks_per_file must be a positive integer (>= 1), got {value!r}."
-        )
+        raise ValueError(f"max_chunks_per_file must be a positive integer (>= 1), got {value!r}.")
     return int(value)
 
 
@@ -109,6 +108,95 @@ def _fallback_dedup_key(metadata: dict[str, Any], document: str) -> tuple[Any, .
             document[:120],
         )
     return ("doc", file_path, document)
+
+
+def _coerce_positive_line(value: Any) -> int | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.isdigit():
+            parsed = int(stripped)
+            return parsed if parsed >= 1 else None
+    return None
+
+
+def _extract_valid_line_span(metadata: dict[str, Any] | None) -> tuple[int, int] | None:
+    if not isinstance(metadata, dict):
+        return None
+    start = _coerce_positive_line(metadata.get("start_line"))
+    end = _coerce_positive_line(metadata.get("end_line"))
+    if start is None or end is None or end < start:
+        return None
+    return (start, end)
+
+
+def _coalesce_line_ranges(
+    spans: Sequence[tuple[int, int]],
+) -> tuple[tuple[int, int], ...]:
+    valid: list[tuple[int, int]] = []
+    for raw_span in spans:
+        if not isinstance(raw_span, (tuple, list)) or len(raw_span) != 2:
+            continue
+        start = _coerce_positive_line(raw_span[0])
+        end = _coerce_positive_line(raw_span[1])
+        if start is not None and end is not None and start <= end:
+            valid.append((start, end))
+    if not valid:
+        return ()
+    valid.sort(key=lambda item: (item[0], item[1]))
+    merged: list[tuple[int, int]] = [valid[0]]
+    for start, end in valid[1:]:
+        prev_start, prev_end = merged[-1]
+        if start <= prev_end + 1:
+            merged[-1] = (prev_start, max(prev_end, end))
+        else:
+            merged.append((start, end))
+    return tuple(merged)
+
+
+def _subtract_line_ranges(
+    span: tuple[int, int],
+    covered: Sequence[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    start, end = span
+    if start < 1 or end < start:
+        return []
+    if not covered:
+        return [(start, end)]
+    surviving: list[tuple[int, int]] = []
+    cur = start
+    for cov_start, cov_end in covered:
+        if cov_end < cur:
+            continue
+        if cov_start > end:
+            break
+        if cov_start > cur:
+            surviving.append((cur, min(end, cov_start - 1)))
+        cur = max(cur, cov_end + 1)
+        if cur > end:
+            break
+    if cur <= end:
+        surviving.append((cur, end))
+    return surviving
+
+
+def _compute_omitted_line_ranges(
+    omitted_spans: Sequence[tuple[int, int]],
+    covered_spans: Sequence[tuple[int, int]],
+) -> tuple[tuple[int, int], ...]:
+    if not omitted_spans:
+        return ()
+    merged_covered = _coalesce_line_ranges(covered_spans)
+    surviving: list[tuple[int, int]] = []
+    for span in omitted_spans:
+        start, end = span
+        if start < 1 or end < start:
+            continue
+        surviving.extend(_subtract_line_ranges((start, end), merged_covered))
+    return _coalesce_line_ranges(surviving)
 
 
 def fuse_weighted_candidates(
@@ -202,9 +290,7 @@ def fuse_weighted_candidates(
     for entry in merged.values():
         s_dense = float(entry["dense_score"])
         s_bm25 = float(entry["bm25_score"])
-        hybrid_score = (
-            float(dense_weight) * s_dense + float(bm25_weight) * s_bm25
-        ) / total_weight
+        hybrid_score = (float(dense_weight) * s_dense + float(bm25_weight) * s_bm25) / total_weight
         hybrid_score = max(0.0, min(1.0, hybrid_score))
 
         sources: list[str] = []
@@ -414,8 +500,7 @@ def fuse_rrf_candidates(
 
     scored_rows.sort(key=lambda item: item[0])
     return [
-        replace(item[1], rrf_rank=rank)
-        for rank, item in enumerate(scored_rows[:top_k], start=1)
+        replace(item[1], rrf_rank=rank) for rank, item in enumerate(scored_rows[:top_k], start=1)
     ]
 
 
@@ -499,9 +584,7 @@ class HybridSearchService:
         resolved_hybrid_k = settings.HYBRID_TOP_K if hybrid_top_k is None else hybrid_top_k
         resolved_bm25_w = settings.BM25_WEIGHT if bm25_weight is None else bm25_weight
         resolved_dense_w = settings.DENSE_WEIGHT if dense_weight is None else dense_weight
-        resolved_method = (
-            settings.HYBRID_FUSION_METHOD if fusion_method is None else fusion_method
-        )
+        resolved_method = settings.HYBRID_FUSION_METHOD if fusion_method is None else fusion_method
         resolved_rrf_k = settings.RRF_K if rrf_k is None else rrf_k
         resolved_rerank_enabled = (
             settings.RERANKER_ENABLED if reranker_enabled is None else reranker_enabled
@@ -539,9 +622,7 @@ class HybridSearchService:
             maximum=500,
         )
         self.bm25_query_expansion_enabled = (
-            None
-            if bm25_query_expansion_enabled is None
-            else bool(bm25_query_expansion_enabled)
+            None if bm25_query_expansion_enabled is None else bool(bm25_query_expansion_enabled)
         )
         self.max_chunks_per_file = _validate_max_chunks_per_file(resolved_max_chunks_per_file)
 
@@ -585,8 +666,7 @@ class HybridSearchService:
         try:
             sig = inspect.signature(search_fn)
             accepts_repo_id = "repository_id" in sig.parameters or any(
-                p.kind == inspect.Parameter.VAR_KEYWORD
-                for p in sig.parameters.values()
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
             )
             if accepts_repo_id and dense_repo_id is not None:
                 kwargs["repository_id"] = dense_repo_id
@@ -680,6 +760,27 @@ class HybridSearchService:
             self.dense_top_k if dense_top_k is None else max(1, int(dense_top_k)),
         )
 
+        # A bare repository name is only safe when it resolves to one indexed
+        # owner/repository ID. If multiple tenants share that name, an unfiltered
+        # dense query would mix their chunks, so fail closed.
+        if repository_id is None and "/" not in repository_name.strip():
+            collection = getattr(self.chroma, "collection", None)
+            if collection is not None and not isinstance(collection, NonCallableMock):
+                if callable(getattr(collection, "get", None)):
+                    short_key = SemanticSearchService.normalize_repository_name(repository_name)
+                    scoped = collection.get(
+                        where={"repository": short_key}, include=["metadatas"]
+                    )
+                    repo_ids = {
+                        str(meta["repository_id"])
+                        for meta in (scoped.get("metadatas") or [])
+                        if isinstance(meta, dict) and meta.get("repository_id")
+                    }
+                    if len(repo_ids) > 1:
+                        return []
+                    if len(repo_ids) == 1:
+                        repository_id = next(iter(repo_ids))
+
         bm25_repo_id, dense_repo_id = self._resolve_repo_scopes(
             repository_name,
             repository_id=repository_id,
@@ -723,12 +824,8 @@ class HybridSearchService:
         if effective_bm25_expansion is not None:
             try:
                 sig = inspect.signature(self.bm25_service.search)
-                accepts_expansion = (
-                    "query_expansion_enabled" in sig.parameters
-                    or any(
-                        p.kind == inspect.Parameter.VAR_KEYWORD
-                        for p in sig.parameters.values()
-                    )
+                accepts_expansion = "query_expansion_enabled" in sig.parameters or any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
                 )
                 if accepts_expansion:
                     bm25_kwargs["query_expansion_enabled"] = effective_bm25_expansion
@@ -901,18 +998,18 @@ class HybridSearchService:
 
         return sorted(paths)
 
-    def retrieve_chunks_for_files(
+    def _retrieve_chunks_for_files_with_omissions(
         self,
         repository_name: str,
         file_paths: Sequence[str],
         *,
         repository_id: str | None = None,
         max_results: int | None = None,
-    ) -> list[HybridSearchResult]:
+    ) -> tuple[list[HybridSearchResult], dict[str, dict[str, Any]]]:
         """
         Directly retrieve and merge indexed chunks for exact `file_paths` in the
         scoped repository, independent of unfiltered top-k vector/BM25 ranking.
-        Guarantees fair round-robin coverage across multiple requested files.
+        Returns `(selected_results, omitted_by_file)` after round-robin selection.
         """
         ordered_targets: list[str] = []
         seen_targets: set[str] = set()
@@ -923,7 +1020,7 @@ class HybridSearchService:
                 ordered_targets.append(norm)
 
         if not ordered_targets:
-            return []
+            return [], {}
 
         effective_max = self.hybrid_top_k if max_results is None else max(1, int(max_results))
         bm25_repo_id, dense_repo_id = self._infer_effective_repo_scopes(
@@ -1021,9 +1118,7 @@ class HybridSearchService:
 
         # 2. Supplement / fallback from BM25 SQLite chunks table
         if _has_callable_attr(self.bm25_service, "get_chunks_by_file_paths"):
-            for hit in self.bm25_service.get_chunks_by_file_paths(
-                bm25_repo_id, ordered_targets
-            ):
+            for hit in self.bm25_service.get_chunks_by_file_paths(bm25_repo_id, ordered_targets):
                 _record_chunk(
                     chunk_id=hit.chunk_id,
                     document=hit.document,
@@ -1032,7 +1127,7 @@ class HybridSearchService:
                 )
 
         if not collected:
-            return []
+            return [], {}
 
         target_rank_map = {t.lower(): idx for idx, t in enumerate(ordered_targets)}
         per_file_buckets: dict[int, list[HybridSearchResult]] = {
@@ -1071,6 +1166,7 @@ class HybridSearchService:
 
         # Fair round-robin selection across all requested files up to effective_max
         selected: list[HybridSearchResult] = []
+        selected_counts: dict[int, int] = {idx: 0 for idx in range(len(ordered_targets))}
         cursor = 0
         while len(selected) < effective_max:
             added_in_round = False
@@ -1078,12 +1174,57 @@ class HybridSearchService:
                 bucket = per_file_buckets[file_idx]
                 if cursor < len(bucket):
                     selected.append(bucket[cursor])
+                    selected_counts[file_idx] += 1
                     added_in_round = True
                     if len(selected) >= effective_max:
                         break
             if not added_in_round:
                 break
             cursor += 1
+
+        omitted_by_file: dict[str, dict[str, Any]] = {}
+        for file_idx in range(len(ordered_targets)):
+            bucket = per_file_buckets[file_idx]
+            consumed = selected_counts[file_idx]
+            if consumed >= len(bucket):
+                continue
+
+            returned_items = bucket[:consumed]
+            omitted_items = bucket[consumed:]
+
+            covered_spans: list[tuple[int, int]] = []
+            for item in returned_items:
+                span = _extract_valid_line_span(item.metadata)
+                if span is not None:
+                    covered_spans.append(span)
+
+            raw_omitted_spans: list[tuple[int, int]] = []
+            unranged_omitted_count = 0
+            for item in omitted_items:
+                span = _extract_valid_line_span(item.metadata)
+                if span is None:
+                    unranged_omitted_count += 1
+                else:
+                    raw_omitted_spans.append(span)
+
+            omitted_line_ranges = _compute_omitted_line_ranges(
+                raw_omitted_spans,
+                covered_spans,
+            )
+            raw_path = (
+                normalize_repo_path(str(bucket[0].metadata.get("file_path") or ""))
+                if bucket
+                else ""
+            )
+            canonical_path = raw_path or ordered_targets[file_idx]
+            omitted_by_file[canonical_path] = {
+                "file_path": canonical_path,
+                "total_chunks": len(bucket),
+                "returned_chunks": len(returned_items),
+                "omitted_chunks": len(omitted_items),
+                "omitted_line_ranges": omitted_line_ranges,
+                "unranged_omitted_count": unranged_omitted_count,
+            }
 
         # Re-order selected chunks cleanly by requested file order and source line
         selected.sort(
@@ -1097,7 +1238,28 @@ class HybridSearchService:
                 item.chunk_id,
             )
         )
-        return selected
+        return selected, omitted_by_file
+
+    def retrieve_chunks_for_files(
+        self,
+        repository_name: str,
+        file_paths: Sequence[str],
+        *,
+        repository_id: str | None = None,
+        max_results: int | None = None,
+    ) -> list[HybridSearchResult]:
+        """
+        Directly retrieve and merge indexed chunks for exact `file_paths` in the
+        scoped repository, independent of unfiltered top-k vector/BM25 ranking.
+        Guarantees fair round-robin coverage across multiple requested files.
+        """
+        results, _ = self._retrieve_chunks_for_files_with_omissions(
+            repository_name=repository_name,
+            file_paths=file_paths,
+            repository_id=repository_id,
+            max_results=max_results,
+        )
+        return results
 
     def retrieve_by_files_payload(
         self,
@@ -1107,7 +1269,7 @@ class HybridSearchService:
         repository_id: str | None = None,
         max_results: int | None = None,
     ) -> dict[str, Any]:
-        results = self.retrieve_chunks_for_files(
+        results, omitted_by_file = self._retrieve_chunks_for_files_with_omissions(
             repository_name=repository_name,
             file_paths=file_paths,
             repository_id=repository_id,
@@ -1119,6 +1281,7 @@ class HybridSearchService:
             "metadatas": [[item.metadata for item in results]],
             "distances": [[item.distance for item in results]],
             "scores": [[item.hybrid_score for item in results]],
+            "omitted_by_file": omitted_by_file,
         }
 
     def filter_results_by_file(

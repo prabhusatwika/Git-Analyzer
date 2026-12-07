@@ -4,10 +4,7 @@ from app.api.v1 import (
     analysis,
     auth,
     chat,
-    chunking,
-    embedding,
     jobs,
-    parser,
     search,
 )
 from app.api.v1.connected_repositories import router as connected_repositories_router
@@ -26,13 +23,6 @@ api_router.include_router(chat.router)
 api_router.include_router(search.router)
 
 api_router.include_router(jobs.router)
-
-api_router.include_router(parser.router)
-
-api_router.include_router(chunking.router)
-
-api_router.include_router(embedding.router)
-
 
 @api_router.get("/")
 async def api_root() -> dict[str, str]:

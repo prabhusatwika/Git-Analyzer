@@ -505,7 +505,7 @@ def test_failure_fallback_preserves_rrf_order_and_logs_warning(
     assert any("falling back to original fused ranking" in rec.message for rec in caplog.records)
 
 
-def test_rag_analysis_intents_preserves_top_k_20_with_reranker_enabled(monkeypatch):
+def test_rag_analysis_reranks_20_candidates_then_prunes_architecture_context(monkeypatch):
     fake_model = MagicMock()
     # Reverse raw logit preference across 20 chunks to confirm reranking executes across all 20
     fake_model.predict.side_effect = lambda pairs, **kw: np.array(
@@ -535,7 +535,7 @@ def test_rag_analysis_intents_preserves_top_k_20_with_reranker_enabled(monkeypat
     bm25.search.return_value = bm25_hits
 
     # Even if reranker_candidate_count is smaller (e.g., 10),
-    # ANALYSIS_INTENTS requesting 20 must preserve all 20 results.
+    # ANALYSIS_INTENTS requesting 20 must send 20 candidates to the reranker.
     hybrid = HybridSearchService(
         semantic_search=semantic,
         bm25_service=bm25,
@@ -547,17 +547,33 @@ def test_rag_analysis_intents_preserves_top_k_20_with_reranker_enabled(monkeypat
     rag.llm_service.generate_answer.return_value = "Architecture uses modular services."
 
     res = rag.ask("acme/demo", "Explain the complete architecture of this project")
-    assert res["context_used"] == 20
-    assert len(res["sources"]) == 20
-    assert res["sources"][0]["file_path"] == "src/mod_19.py"
+    fake_model.predict.assert_called_once()
+    reranked_pairs = fake_model.predict.call_args.args[0]
+    assert len(reranked_pairs) == 20
+
+    assert res["context_used"] == 10
+    assert len(res["sources"]) == 10
+    assert [source["file_path"] for source in res["sources"]] == [
+        f"src/mod_{index:02d}.py" for index in range(19, 9, -1)
+    ]
 
 
 def test_repo_isolation_and_api_search_and_chat_with_reranker(tmp_path, monkeypatch):
+    import uuid
+
     from fastapi.testclient import TestClient
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
 
     from app.api.v1 import chat as chat_api
     from app.api.v1 import search as search_api
+    from app.core.auth import create_user_identity_assertion
+    from app.core.config import settings
+    from app.core.database import Base, get_db
     from app.main import app
+    from app.models.connected_repository import ConnectedRepository
+    from app.models.user import User
 
     monkeypatch.setattr(
         local_embedding_service,
@@ -624,24 +640,85 @@ def test_repo_isolation_and_api_search_and_chat_with_reranker(tmp_path, monkeypa
     monkeypatch.setattr(chat_api, "rag_service", rag_svc)
     monkeypatch.setattr("app.main.init_db", lambda: None)
 
-    with TestClient(app) as client:
-        s_res = client.post(
-            "/api/v1/search",
-            json={"repository_name": "alice/repo", "query": "auth"},
-        )
-        assert s_res.status_code == 200
-        items = s_res.json()["results"]
-        assert items
-        assert items[0]["file_path"] == "auth.py"
-        assert "verify_alice_token" in items[0]["content"]
-        assert all("verify_bob_token" not in it["content"] for it in items)
-        assert [it["distance"] for it in items] == sorted(it["distance"] for it in items)
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=engine)
+    db = sessionmaker(autocommit=False, autoflush=False, bind=engine)()
+    alice = User(github_user_id="alice-user", github_username="alice")
+    bob = User(github_user_id="bob-user", github_username="bob")
+    db.add_all([alice, bob])
+    db.flush()
+    db.add_all(
+        [
+            ConnectedRepository(
+                id=uuid.uuid4(),
+                user_id=alice.id,
+                github_repo_id=92001,
+                name="repo",
+                full_name="alice/repo",
+                is_private=True,
+                default_branch="main",
+                html_url="https://github.com/alice/repo",
+            ),
+            ConnectedRepository(
+                id=uuid.uuid4(),
+                user_id=bob.id,
+                github_repo_id=92002,
+                name="repo",
+                full_name="bob/repo",
+                is_private=True,
+                default_branch="main",
+                html_url="https://github.com/bob/repo",
+            ),
+        ]
+    )
+    db.commit()
+    internal_secret = "reranker-api-internal-secret"
+    assertion_secret = "reranker-api-assertion-secret"
+    monkeypatch.setattr(settings, "INTERNAL_API_SECRET", internal_secret)
+    monkeypatch.setattr(settings, "USER_IDENTITY_ASSERTION_SECRET", assertion_secret)
 
-        c_res = client.post(
-            "/api/v1/chat",
-            json={"repository_name": "alice/repo", "question": "How does verify_alice_token work?"},
-        )
-        assert c_res.status_code == 200
-        body = c_res.json()
-        assert body["answer"] == "Alice token verification checks prefix alice."
-        assert body["sources"][0]["file_path"] == "auth.py"
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    assertion = create_user_identity_assertion("alice-user", secret=assertion_secret)
+    headers = {
+        "Authorization": f"Bearer {internal_secret}",
+        "X-User-Identity-Assertion": assertion,
+    }
+    try:
+        with TestClient(app) as client:
+            s_res = client.post(
+                "/api/v1/search",
+                headers=headers,
+                json={"repository_name": "alice/repo", "query": "auth"},
+            )
+            assert s_res.status_code == 200
+            items = s_res.json()["results"]
+            assert items
+            assert items[0]["file_path"] == "auth.py"
+            assert "verify_alice_token" in items[0]["content"]
+            assert all("verify_bob_token" not in it["content"] for it in items)
+            assert [it["distance"] for it in items] == sorted(it["distance"] for it in items)
+
+            c_res = client.post(
+                "/api/v1/chat",
+                headers=headers,
+                json={
+                    "repository_name": "alice/repo",
+                    "question": "How does verify_alice_token work?",
+                },
+            )
+            assert c_res.status_code == 200
+            body = c_res.json()
+            assert body["answer"] == "Alice token verification checks prefix alice."
+            assert body["sources"][0]["file_path"] == "auth.py"
+    finally:
+        app.dependency_overrides.clear()
+        db.close()
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { getToken } from "next-auth/jwt";
 import { cookies } from "next/headers";
 
@@ -11,9 +12,11 @@ export async function getCurrentSession() {
   return auth();
 }
 
+const getRequestSession = cache(getCurrentSession);
+
 /** Retrieve the current authenticated user. Returns null if unauthenticated. */
 export async function getCurrentUser(): Promise<AuthUser | null> {
-  const session = await auth();
+  const session = await getRequestSession();
   if (!session?.user) return null;
 
   return {

@@ -596,6 +596,10 @@ def test_repositories_api_creates_serves_and_deletes_profile(tmp_path, monkeypat
             del_res = api_client.delete("/api/v1/repositories/current")
             assert del_res.status_code == 200
             assert del_res.json()["success"] is True
+            repo_api.clone_service.delete_repository.assert_called_once_with(
+                "demo-api",
+                storage_identity=42,
+            )
 
             assert test_indexing.get_repository_profile("acme/demo-api") is None
             get_after_del = api_client.get("/api/v1/repositories/current/profile")
@@ -646,3 +650,148 @@ def test_large_repo_safety_limits_and_lazy_new_fallback(tmp_path, monkeypatch):
     res = indexing.index_repository(str(repo), repository_id="org/big-repo")
     assert "lazy_profiles" in res["profile_path"]
     assert indexing.get_repository_profile("org/big-repo") is not None
+
+
+def test_stage2c5_evidence_grounding_and_false_positive_rejection(tmp_path):
+    repo = tmp_path / "strict-evidence"
+    _write(
+        repo / "README.md",
+        "# CLI Tool\n\nPreviously migrated from Django, Redis, MongoDB, and Next.js.\n",
+    )
+    _write(
+        repo / "src" / "cli.py",
+        "# Mentions fastapi and django and redis in comments\n"
+        'DOC = "Uses celery and sqlite3 in prose only"\n'
+        "def run():\n"
+        "    return 42\n",
+    )
+    _write(repo / "manage.py", "def main():\n    return 0\n")
+    # Test fixture manifests must NOT pollute project technologies/databases
+    _write(
+        repo / "tests" / "fixtures" / "package.json",
+        json.dumps({"dependencies": {"next": "15.0.0", "react": "19.0.0", "mongodb": "6.0.0"}}),
+    )
+    _write(
+        repo / "tests" / "fixtures" / "requirements.txt",
+        "django==5.1.0\ncelery==5.4.0\n",
+    )
+    # Non-DB sidecar containers in docker-compose must NOT fabricate databases;
+    # real DB service postgres:16-alpine MUST be detected.
+    _write(
+        repo / "docker-compose.yml",
+        """services:
+  exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+  redis_ui:
+    image: rediscommander/redis-commander:latest
+  mongo_ui:
+    image: mongo-express:1.0.2
+  primary_db:
+    image: postgres:16-alpine
+""",
+    )
+    # Java coordinate boundary trap: unrelated groupId or substring traps must NOT match.
+    _write(
+        repo / "pom.xml",
+        """<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <dependencies>
+    <dependency>
+      <groupId>com.acme</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.acme</groupId>
+      <artifactId>not-spring-boot-utils</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.acme</groupId>
+      <artifactId>my-postgresql-stub</artifactId>
+    </dependency>
+  </dependencies>
+</project>
+""",
+    )
+    # Malformed package.json must NOT fabricate Node.js
+    _write(repo / "package.json", "{ invalid json")
+    # Minimal non-NextJS app/page.tsx should NOT claim "Next.js root entry-point"
+    _write(repo / "src" / "app" / "page.tsx", "export default function Page() { return null; }\n")
+
+    service = RepositoryProfileService(storage_dir=tmp_path / "profiles")
+    profile = service.generate_profile(str(repo), repository_id="acme/strict-evidence")
+
+    all_names = {
+        *(item.name for item in profile.frameworks),
+        *(item.name for item in profile.technologies),
+        *(item.name for item in profile.databases),
+    }
+    for forbidden in (
+        "Django",
+        "Next.js",
+        "React",
+        "Celery",
+        "FastAPI",
+        "Spring Boot",
+        "Redis",
+        "MongoDB",
+        "Node.js",
+    ):
+        assert forbidden not in all_names
+    assert "PostgreSQL" in {item.name for item in profile.databases}
+    assert any(
+        ev.source == "docker-compose.yml" and "postgres:16-alpine" in ev.detail
+        for db in profile.databases
+        if db.name == "PostgreSQL"
+        for ev in db.evidence
+    )
+
+    ep_map = {ep.path: ep for ep in profile.entry_points}
+    assert ep_map["manage.py"].kind == "cli_or_runner"
+    assert "Django" not in ep_map["manage.py"].reason
+    assert ep_map["src/app/page.tsx"].reason != "Next.js root entry-point file"
+
+
+def test_stage2c5_consistent_categories_no_ts_duplication_and_empty_categories(tmp_path):
+    repo = tmp_path / "categorized-app"
+    _write(
+        repo / "requirements.txt",
+        "fastapi==0.115.0\nuvicorn==0.30.0\nhttpx==0.27.2\npandas==2.2.3\n",
+    )
+    _write(
+        repo / "frontend" / "package.json",
+        json.dumps(
+            {
+                "dependencies": {"react": "19.0.0"},
+                "devDependencies": {
+                    "typescript": "5.6.0",
+                    "vite": "5.4.0",
+                    "eslint": "9.0.0",
+                },
+            }
+        ),
+    )
+    _write(repo / "backend" / "main.py", "from fastapi import FastAPI\napp = FastAPI()\n")
+    _write(repo / "frontend" / "src" / "main.tsx", "export const ok = true;\n")
+
+    service = RepositoryProfileService(storage_dir=tmp_path / "profiles")
+    profile = service.generate_profile(str(repo), repository_id="acme/categorized-app")
+    dumped = profile.model_dump()
+
+    # Empty categories serialize consistently as empty lists (never fabricated)
+    assert dumped["databases"] == []
+    assert dumped["infrastructure_files"] == []
+    assert dumped["database_files"] == []
+
+    # TypeScript, Vite, ESLint live cleanly in technologies (not duplicated in frameworks)
+    fw_names = {item.name for item in profile.frameworks}
+    tech_by_name = {item.name: item for item in profile.technologies}
+    assert "FastAPI" in fw_names
+    assert "React" in fw_names
+    assert "TypeScript" not in fw_names
+    assert "Vite" not in fw_names
+    assert "ESLint" not in fw_names
+
+    assert tech_by_name["TypeScript"].category == "language_tooling"
+    assert tech_by_name["Vite"].category == "build_tool"
+    assert tech_by_name["ESLint"].category == "linter"
+    assert tech_by_name["HTTPX"].category == "http_client"
+    assert tech_by_name["pandas"].category == "data_processing"

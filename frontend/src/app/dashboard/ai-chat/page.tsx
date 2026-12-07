@@ -9,9 +9,11 @@ export default async function AiChatPage() {
   return (
     <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
       <AiChatSection
+        key={data.connectedRepository?.fullName ?? "no-repo"}
         enabled={data.hasConnectedRepository}
         user={user}
-        repositoryName={data.connectedRepository?.name ?? ""}
+        repositoryName={data.connectedRepository?.fullName ?? ""}
+        repositoryId={data.connectedRepository?.id}
       />
     </div>
   );

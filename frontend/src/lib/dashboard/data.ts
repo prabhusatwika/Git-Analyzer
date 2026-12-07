@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { requireAuth } from "@/lib/auth/session";
 import { backendFetch } from "@/lib/api/client";
 import {
@@ -6,6 +8,7 @@ import {
 } from "@/lib/dashboard/types";
 
 interface CurrentRepositoryResponse {
+  id?: string;
   github_id: number;
   name: string;
   full_name: string;
@@ -17,9 +20,17 @@ interface CurrentRepositoryResponse {
   default_branch: string;
   visibility: string;
   html_url: string;
+  updated_at?: string | null;
+  is_active?: boolean;
+  status?: string;
+  stage?: string | null;
+  progress_pct?: number;
+  error_message?: string | null;
+  indexing_started_at?: string | null;
+  indexing_completed_at?: string | null;
 }
 
-export async function getDashboardData() {
+export const getDashboardData = cache(async function getDashboardData() {
   const user = await requireAuth();
 
   try {
@@ -34,7 +45,7 @@ export async function getDashboardData() {
     }
 
     const connectedRepository: ConnectedRepository = {
-      id: String(repo.github_id),
+      id: repo.id ?? String(repo.github_id),
       name: repo.name,
       fullName: repo.full_name,
       owner: repo.owner,
@@ -43,10 +54,16 @@ export async function getDashboardData() {
       stars: repo.stars,
       forks: repo.forks,
       defaultBranch: repo.default_branch,
-      updatedAt: "",
+      updatedAt: repo.updated_at ?? "",
       isPrivate: repo.visibility === "private",
       htmlUrl: repo.html_url,
       connectedAt: new Date().toISOString(),
+      status: repo.status ?? "connected",
+      stage: repo.stage ?? "connected",
+      progressPct: repo.progress_pct ?? 0,
+      errorMessage: repo.error_message ?? null,
+      indexingStartedAt: repo.indexing_started_at ?? null,
+      indexingCompletedAt: repo.indexing_completed_at ?? null,
     };
 
     return buildDashboardData(connectedRepository);
@@ -54,4 +71,4 @@ export async function getDashboardData() {
     console.error("Failed to load current repository:", error);
     return buildDashboardData(null);
   }
-}
+});

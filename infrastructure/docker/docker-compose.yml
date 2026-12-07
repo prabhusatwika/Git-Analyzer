@@ -17,6 +17,13 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.backend
     ports:
       - "8000:8000"
+    volumes:
+      - backend_storage:/app/storage
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      ENABLE_DOCS: "false"
+      ALLOW_UNVERIFIED_IDENTITY_IN_DEVELOPMENT: "false"
     env_file:
       - ../../backend/.env
     depends_on:
@@ -54,5 +61,9 @@ services:
       - redis_data:/data
 
 volumes:
+  backend_storage:
+    driver: local
   postgres_data:
+    driver: local
   redis_data:
+    driver: local
