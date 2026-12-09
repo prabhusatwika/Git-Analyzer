@@ -210,26 +210,59 @@ def test_graph_traversal_bypass_for_structure_query():
     rag.profile_service.load_profile.return_value = profile
 
     rag.architecture_retriever = MagicMock()
-
-    mock_repo = MagicMock(spec=ConnectedRepository)
-    mock_repo.id = uuid.uuid4()
-    mock_repo.name = "GraphBypassRepo"
-    mock_repo.full_name = "test/GraphBypassRepo"
-
     rag.llm_service = MagicMock()
-    with patch.object(settings, "ARCHITECTURE_RAG_ENABLED", True):
-        result = rag.ask(
-            repository_name="GraphBypassRepo",
-            question="Explain the folder structure of this repository.",
-            connected_repo=mock_repo,
-            db=MagicMock(),
-        )
 
-    # Architecture graph retriever must NOT be executed for dedicated structure query
-    assert rag.architecture_retriever.retrieve.call_count == 0
-    assert result["architecture_context_used"] is False
-    assert result["sources"] == []
-    rag.llm_service.generate_answer.assert_not_called()
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    session = TestingSession()
+
+    try:
+        owner = User(
+            id=uuid.uuid4(),
+            github_user_id="user-graph-bypass",
+            github_username="test",
+            email="test@example.com",
+        )
+        session.add(owner)
+        session.commit()
+
+        repo = ConnectedRepository(
+            id=uuid.uuid4(),
+            user_id=owner.id,
+            github_repo_id=88001,
+            name="GraphBypassRepo",
+            full_name="test/GraphBypassRepo",
+            is_private=False,
+            html_url="https://github.com/test/GraphBypassRepo",
+            is_active=True,
+            status="ready",
+        )
+        session.add(repo)
+        session.commit()
+
+        with patch.object(settings, "ARCHITECTURE_RAG_ENABLED", True):
+            result = rag.ask(
+                repository_name="GraphBypassRepo",
+                question="Explain the folder structure of this repository.",
+                connected_repo=repo,
+                authenticated_user_id=owner.id,
+                db=session,
+            )
+
+        # Architecture graph retriever must NOT be executed for dedicated structure query
+        assert rag.architecture_retriever.retrieve.call_count == 0
+        assert result["architecture_context_used"] is False
+        assert result["sources"] == []
+        rag.llm_service.generate_answer.assert_not_called()
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=test_engine)
+        test_engine.dispose()
 
 
 # 9. Graceful fallback when directory_tree is missing
@@ -346,8 +379,8 @@ def test_repository_ownership_and_tenant_isolation():
             finally:
                 coro.close()
 
-        assert exc_info.value.status_code == status.HTTP_403_FORBIDDEN
-        assert "Access denied" in exc_info.value.detail
+        assert exc_info.value.status_code == status.HTTP_404_NOT_FOUND
+        assert "No active connected repository" in exc_info.value.detail
     finally:
         session.close()
         Base.metadata.drop_all(bind=test_engine)
@@ -387,11 +420,6 @@ def test_existing_architecture_questions_still_use_graph_rag():
     rag.profile_service = MagicMock()
     rag.profile_service.load_profile.return_value = profile
 
-    mock_repo = MagicMock(spec=ConnectedRepository)
-    mock_repo.id = uuid.uuid4()
-    mock_repo.name = "ArchitectureRepo"
-    mock_repo.full_name = "test/ArchitectureRepo"
-
     rag.architecture_retriever = MagicMock()
     from app.schemas.chat import ArchitectureEntity
     from app.services.rag.architecture_retriever import ArchitectureContextResult
@@ -412,14 +440,52 @@ def test_existing_architecture_questions_still_use_graph_rag():
     rag.llm_service = MagicMock()
     rag.llm_service.generate_answer.return_value = "Architecture explanation."
 
-    with patch.object(settings, "ARCHITECTURE_RAG_ENABLED", True):
-        result = rag.ask(
-            repository_name="ArchitectureRepo",
-            question="Explain the complete architecture and system design.",
-            connected_repo=mock_repo,
-            db=MagicMock(),
-        )
+    test_engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    session = TestingSession()
 
-    # Pure architecture question MUST execute architecture retriever
-    assert rag.architecture_retriever.retrieve.call_count >= 1
-    assert result["architecture_context_used"] is True
+    try:
+        owner = User(
+            id=uuid.uuid4(),
+            github_user_id="user-arch-repo",
+            github_username="test",
+            email="test@example.com",
+        )
+        session.add(owner)
+        session.commit()
+
+        repo = ConnectedRepository(
+            id=uuid.uuid4(),
+            user_id=owner.id,
+            github_repo_id=88002,
+            name="ArchitectureRepo",
+            full_name="test/ArchitectureRepo",
+            is_private=False,
+            html_url="https://github.com/test/ArchitectureRepo",
+            is_active=True,
+            status="ready",
+        )
+        session.add(repo)
+        session.commit()
+
+        with patch.object(settings, "ARCHITECTURE_RAG_ENABLED", True):
+            result = rag.ask(
+                repository_name="ArchitectureRepo",
+                question="Explain the complete architecture and system design.",
+                connected_repo=repo,
+                authenticated_user_id=owner.id,
+                db=session,
+            )
+
+        # Pure architecture question MUST execute architecture retriever
+        assert rag.architecture_retriever.retrieve.call_count >= 1
+        assert result["architecture_context_used"] is True
+    finally:
+        session.close()
+        Base.metadata.drop_all(bind=test_engine)
+        test_engine.dispose()

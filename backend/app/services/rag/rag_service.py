@@ -28,8 +28,12 @@ from app.services.rag.architecture_query_classifier import (
 )
 from app.services.rag.architecture_retriever import ArchitectureRetriever
 from app.services.rag.api_parameter_extractor import (
+    classify_parameter_query_scope,
     extract_fastapi_endpoints,
+    format_api_parameter_facts,
     format_api_parameters_fallback,
+    format_ml_parameter_facts,
+    format_settings_parameter_facts,
     is_api_parameter_query,
 )
 from app.services.rag.citation_verifier import (
@@ -48,6 +52,7 @@ from app.services.rag.context_packer import (
     compute_context_char_budget,
     pack_context,
 )
+from app.services.rag.conversation_context import bound_conversation_history
 from app.services.rag.code_fact_extractor import (
     analyze_python_dependencies,
     discover_repo_dependency_files,
@@ -480,6 +485,13 @@ def _clean_answer_artifacts(text: str) -> str:
     cleaned = re.sub(r"`null`", "`not specified`", cleaned)
     # Clean empty markdown headings / duplicate headings
     cleaned = clean_empty_and_duplicate_markdown_headings(cleaned)
+    # Collapse redundant `[handle] Cite As: [handle]` or `[handle] [handle]` duplicates
+    cleaned = re.sub(
+        r"(\[[^\[\]\n]+?\])\s*(?:Cite\s+As\s*:\s*)?\1",
+        r"\1",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
     # Ensure balanced code block fences
     fence_count = cleaned.count("```")
     if fence_count % 2 != 0:
@@ -2066,6 +2078,7 @@ class RAGService:
         n_results: int,
         apply_diversity: bool,
         repository_id: str | None = None,
+        bm25_query_expansion: bool | None = None,
     ) -> dict[str, Any]:
         search_kwargs: dict[str, Any] = {
             "repository_name": repository_name,
@@ -2074,17 +2087,22 @@ class RAGService:
         }
         if repository_id is not None:
             search_kwargs["repository_id"] = repository_id
-        if apply_diversity and not isinstance(self.search_service, NonCallableMock):
+        if not isinstance(self.search_service, NonCallableMock):
             search_fn = getattr(self.search_service, "search", None)
             if callable(search_fn) and not isinstance(search_fn, NonCallableMock):
                 try:
                     params = inspect.signature(search_fn).parameters
                 except (TypeError, ValueError):
                     params = {}
-                if "apply_file_diversity" in params:
+                if apply_diversity and "apply_file_diversity" in params:
                     search_kwargs["apply_file_diversity"] = True
                     if "max_chunks_per_file" in params:
                         search_kwargs["max_chunks_per_file"] = settings.HYBRID_MAX_CHUNKS_PER_FILE
+                if (
+                    bm25_query_expansion is not None
+                    and "bm25_query_expansion_enabled" in params
+                ):
+                    search_kwargs["bm25_query_expansion_enabled"] = bm25_query_expansion
         return self.search_service.search(**search_kwargs)
 
     def _should_include_profile(self, intent: str) -> bool:
@@ -2375,12 +2393,37 @@ class RAGService:
         targeted_results = None
         if target_files:
             if _has_callable_attr(self.search_service, "retrieve_by_files_payload"):
-                targeted_results = self.search_service.retrieve_by_files_payload(
+                raw_targeted = self.search_service.retrieve_by_files_payload(
                     repository_name,
                     target_files[:15],
                     max_results=15,
                     **search_extra_kwargs,
                 )
+                norm_targets = {
+                    normalize_repo_path(f).lower() for f in target_files if f
+                }
+                t_ids = (raw_targeted.get("ids") or [[]])[0]
+                t_docs = (raw_targeted.get("documents") or [[]])[0]
+                t_metas = (raw_targeted.get("metadatas") or [[]])[0]
+                t_dists = (raw_targeted.get("distances") or [[]])[0]
+                kept_idx = [
+                    idx
+                    for idx, meta in enumerate(t_metas)
+                    if isinstance(meta, dict)
+                    and normalize_repo_path(str(meta.get("file_path") or "")).lower()
+                    in norm_targets
+                ]
+                targeted_results = {
+                    "ids": [[t_ids[idx] for idx in kept_idx if idx < len(t_ids)]],
+                    "documents": [[t_docs[idx] for idx in kept_idx if idx < len(t_docs)]],
+                    "metadatas": [[t_metas[idx] for idx in kept_idx]],
+                    "distances": [
+                        [t_dists[idx] for idx in kept_idx if idx < len(t_dists)]
+                    ]
+                    if t_dists
+                    else [[]],
+                    "omitted_by_file": raw_targeted.get("omitted_by_file"),
+                }
             else:
                 base_results = self.search_service.search(
                     repository_name=repository_name,
@@ -2586,7 +2629,10 @@ class RAGService:
         authenticated_user_id: uuid.UUID | str | None = None,
         db: Session | None = None,
         progress_callback: Any = None,
+        history: Sequence[Any] | None = None,
     ):
+        bounded_history = bound_conversation_history(history)
+        _ = bounded_history  # Step 3: validated/bounded only; not yet wired into retrieval/prompts.
 
         if db is not None:
             if connected_repo is None or authenticated_user_id is None:
@@ -3036,6 +3082,10 @@ class RAGService:
                 }
                 else max_results
             )
+            targeted_bm25_expansion = (
+                (intent == "parameters" or is_api_parameter_query(question))
+                and has_exact_symbol_or_file_reference(question) is None
+            )
             search_results = self._run_hybrid_search(
                 repository_name=repository_name,
                 query=question,
@@ -3047,6 +3097,7 @@ class RAGService:
                     analysis_intents=self.ANALYSIS_INTENTS,
                 ),
                 repository_id=repository_id,
+                bm25_query_expansion=True if targeted_bm25_expansion else None,
             )
             if raw_fetch_k > max_results:
                 search_results = _deprioritize_boilerplate_chunks(
@@ -3067,6 +3118,7 @@ class RAGService:
                     if e_path:
                         arch_priority_files.append(e_path)
                 for cfg in (
+                    "README.md",
                     "package.json",
                     "next.config.ts",
                     "backend/requirements.txt",
@@ -3250,6 +3302,18 @@ class RAGService:
         is_ml_pred_gate = any(
             k in q_low_gate for k in ("predict", "machine learning", "ml ", "pipeline")
         )
+        is_market_data_gate = (
+            "yahoo" in q_low_gate
+            or "yfinance" in q_low_gate
+            or ("stock data" in q_low_gate and any(k in q_low_gate for k in ("fail", "error", "fallback", "empty", "unavailable")))
+        )
+        is_broad_param_or_config_gate = not is_api_parameter_query(question) and (
+            (intent == "parameters" and classify_parameter_query_scope(question) == "broad")
+            or any(
+                k in q_low_gate
+                for k in ("config", "configuration", "settings", "environment variable", "env var")
+            )
+        )
         if (
             response_intent
             in {
@@ -3263,8 +3327,10 @@ class RAGService:
             }
             or intent == "architecture"
             or is_api_parameter_query(question)
+            or is_broad_param_or_config_gate
             or is_fe_be_gate
             or is_ml_pred_gate
+            or is_market_data_gate
         ):
             _emit_progress(
                 progress_callback,
@@ -3304,8 +3370,20 @@ class RAGService:
                     except Exception:
                         pass
 
+            param_scope_gate = (
+                classify_parameter_query_scope(question)
+                if intent == "parameters" or is_api_parameter_query(question)
+                else None
+            )
+            is_explicit_config_gate = any(
+                k in q_low_gate
+                for k in ("config", "configuration", "settings", "environment variable", "env var")
+            )
             if (
-                is_api_parameter_query(question)
+                (
+                    is_api_parameter_query(question)
+                    or (intent == "parameters" and param_scope_gate == "broad" and not is_explicit_config_gate)
+                )
                 and _has_callable_attr(self.search_service, "list_indexed_files")
                 and _has_callable_attr(self.search_service, "retrieve_by_files_payload")
             ):
@@ -3313,20 +3391,25 @@ class RAGService:
                     indexed = self.search_service.list_indexed_files(
                         repository_name, **search_extra_kwargs
                     )
-                    api_files = [
-                        f
-                        for f in (indexed or [])
-                        if (
-                            "/routers/" in f.replace("\\", "/")
-                            or "/schemas/" in f.replace("\\", "/")
-                        )
-                        and not str(f).endswith("__init__.py")
-                    ][:6]
-                    if api_files:
+                    api_files: list[str] = []
+                    ml_param_files: list[str] = []
+                    for f in (indexed or []):
+                        fp_norm = self._get_relative_path(str(f)).lower()
+                        if fp_norm.endswith("__init__.py"):
+                            continue
+                        fp_slashed = f"/{fp_norm}"
+                        if "/routers/" in fp_slashed or "/schemas/" in fp_slashed:
+                            api_files.append(str(f))
+                        elif param_scope_gate == "broad" and (
+                            "/services/prediction.py" in fp_slashed
+                            or fp_norm.endswith("prediction.py")
+                        ):
+                            ml_param_files.append(str(f))
+                    if api_files[:6]:
                         api_payload = self.search_service.retrieve_by_files_payload(
                             repository_name,
-                            api_files,
-                            max_results=16,
+                            api_files[:6],
+                            max_results=14,
                             **search_extra_kwargs,
                         )
                         search_results = _merge_payloads(
@@ -3334,11 +3417,133 @@ class RAGService:
                             api_payload,
                             max_results=max_results + 12,
                         )
+                    if ml_param_files[:2]:
+                        ml_payload = self.search_service.retrieve_by_files_payload(
+                            repository_name,
+                            ml_param_files[:2],
+                            max_results=6,
+                            **search_extra_kwargs,
+                        )
+                        cur_cnt_ml = len((search_results.get("ids") or [[]])[0])
+                        search_results = _merge_payloads(
+                            search_results,
+                            ml_payload,
+                            max_results=max(max_results + 14, cur_cnt_ml + 4),
+                        )
                 except Exception:
                     pass
 
             if (
-                (intent == "architecture" or is_fe_be_gate or is_ml_pred_gate)
+                is_broad_param_or_config_gate
+                and _has_callable_attr(self.search_service, "list_indexed_files")
+                and _has_callable_attr(self.search_service, "retrieve_by_files_payload")
+            ):
+                try:
+                    def _is_excluded_test_or_init(norm_path_low: str) -> bool:
+                        parts = Path(norm_path_low).parts
+                        return any(
+                            part in {"test", "tests"}
+                            or part.startswith("test_")
+                            or part == "__init__.py"
+                            for part in parts
+                        )
+
+                    indexed_cfg = self.search_service.list_indexed_files(
+                        repository_name, **search_extra_kwargs
+                    ) or []
+                    cfg_files: list[str] = []
+                    for f in indexed_cfg:
+                        fp_norm = self._get_relative_path(str(f))
+                        fp_low = fp_norm.lower()
+                        if _is_excluded_test_or_init(fp_low):
+                            continue
+                        fp_slashed = f"/{fp_low}"
+                        if (
+                            Path(fp_low).name in {"config.py", "settings.py", ".env.example", ".env.sample", ".env.template"}
+                            or "/config/" in fp_slashed
+                        ):
+                            cfg_files.append(str(f))
+                        if len(cfg_files) >= 2:
+                            break
+                    if cfg_files:
+                        cfg_payload = self.search_service.retrieve_by_files_payload(
+                            repository_name,
+                            cfg_files,
+                            max_results=6,
+                            **search_extra_kwargs,
+                        )
+                        cur_cnt = len((search_results.get("ids") or [[]])[0])
+                        search_results = _merge_payloads(
+                            search_results,
+                            cfg_payload,
+                            max_results=max(max_results, cur_cnt + 4),
+                        )
+                    # Retrieve at most 2 relevant consumer files that use config/settings
+                    cfg_set = {self._get_relative_path(f).lower() for f in cfg_files}
+                    present_files = {
+                        self._get_relative_path(str((m or {}).get("file_path") or "")).lower()
+                        for m in ((search_results.get("metadatas") or [[]])[0])
+                        if isinstance(m, dict)
+                    }
+                    cfg_cue_re = re.compile(
+                        r"\b(?:settings|config|os\.getenv|os\.environ|process\.env)\b"
+                    )
+                    consumer_candidates: list[str] = []
+                    cfg_repo_root = self._resolve_repo_root(
+                        repository_id or repository_name,
+                        repository_name=repository_name,
+                        search_results=search_results,
+                    )
+                    for f in indexed_cfg:
+                        fp_norm = self._get_relative_path(str(f))
+                        fp_low = fp_norm.lower()
+                        if fp_low in cfg_set or fp_low in present_files:
+                            continue
+                        if not fp_low.endswith((".py", ".ts", ".tsx", ".js", ".jsx")):
+                            continue
+                        if _is_excluded_test_or_init(fp_low):
+                            continue
+                        fp_slashed = f"/{fp_low}"
+                        if cfg_repo_root is not None:
+                            cand_path = cfg_repo_root / fp_norm
+                            try:
+                                text = cand_path.read_text(encoding="utf-8", errors="replace")
+                            except OSError:
+                                continue
+                            if cfg_cue_re.search(text):
+                                consumer_candidates.append(str(f))
+                        else:
+                            # When repo_root is unavailable, prefer files whose name or
+                            # core/service/router location suggests config consumption
+                            # without assuming every file in services/ or routers/ uses config.
+                            stem = Path(fp_low).stem
+                            if (
+                                stem in {"main", "dependencies", "database", "auth"}
+                                or "/core/" in fp_slashed
+                                or "/services/" in fp_slashed
+                                or "/routers/" in fp_slashed
+                            ):
+                                consumer_candidates.append(str(f))
+                        if len(consumer_candidates) >= 2:
+                            break
+                    if consumer_candidates:
+                        consumer_payload = self.search_service.retrieve_by_files_payload(
+                            repository_name,
+                            consumer_candidates[:2],
+                            max_results=4,
+                            **search_extra_kwargs,
+                        )
+                        cur_cnt = len((search_results.get("ids") or [[]])[0])
+                        search_results = _merge_payloads(
+                            search_results,
+                            consumer_payload,
+                            max_results=cur_cnt + 4,
+                        )
+                except Exception:
+                    pass
+
+            if (
+                (intent == "architecture" or is_fe_be_gate or is_ml_pred_gate or is_market_data_gate)
                 and _has_callable_attr(self.search_service, "list_indexed_files")
                 and _has_callable_attr(self.search_service, "retrieve_by_files_payload")
             ):
@@ -3349,17 +3554,28 @@ class RAGService:
                     extra_targets: list[str] = []
                     for f in (indexed_rel or []):
                         fn = f.replace("\\", "/")
-                        if fn.endswith("services/prediction.py"):
+                        fn_low = fn.lower()
+                        if (intent == "architecture" or is_ml_pred_gate) and fn.endswith("services/prediction.py"):
+                            extra_targets.append(f)
+                        elif is_market_data_gate and (
+                            fn.endswith("services/market_data.py")
+                            or fn.endswith("services/chart_data.py")
+                        ):
                             extra_targets.append(f)
                         elif is_fe_be_gate and (
-                            fn.endswith("main.py") or fn.endswith("mock-data.ts")
+                            fn_low.endswith("main.py")
+                            or fn_low.endswith("mock-data.ts")
+                            or ("/routers/" in f"/{fn_low}" and not fn_low.endswith("__init__.py"))
+                            or ("/src/lib/" in f"/{fn_low}" and fn_low.endswith((".ts", ".tsx")))
+                            or ("/src/components/dashboard/" in f"/{fn_low}" and fn_low.endswith((".tsx", ".ts")))
+                            or ("/src/app/" in f"/{fn_low}" and fn_low.endswith("page.tsx"))
                         ):
                             extra_targets.append(f)
                     if extra_targets:
                         extra_payload = self.search_service.retrieve_by_files_payload(
                             repository_name,
-                            extra_targets[:4],
-                            max_results=12,
+                            extra_targets[:8],
+                            max_results=14,
                             **search_extra_kwargs,
                         )
                         search_results = _merge_payloads(
@@ -3370,23 +3586,31 @@ class RAGService:
                 except Exception:
                     pass
 
-            search_results = _expand_split_functions_and_imports(
-                self.search_service,
-                repository_name=repository_name,
-                payload=search_results,
-                repository_id=repository_id,
-            )
+            if (
+                not report.resolved_files
+                and not report.is_file_specific
+                and response_intent != "code_navigation"
+            ):
+                search_results = _expand_split_functions_and_imports(
+                    self.search_service,
+                    repository_name=repository_name,
+                    payload=search_results,
+                    repository_id=repository_id,
+                )
             search_results = filter_and_prioritize_evidence(
                 search_results,
                 question=question,
                 intent=intent,
                 response_intent=response_intent,
                 secondary_intents=secondary_intents,
+                resolved_files=report.resolved_files,
             )
             if not report.resolved_files:
                 final_candidate_cap = max(
                     max_results, min(raw_fetch_k, max_results + 4)
                 ) + min(cross_added_count, settings.RAG_CROSS_STACK_MAX_CHUNKS)
+                if is_api_parameter_query(question) or is_broad_param_or_config_gate:
+                    final_candidate_cap = max(final_candidate_cap, 24)
                 cur_ids = (search_results.get("ids") or [[]])[0]
                 if len(cur_ids) > final_candidate_cap:
                     search_results = _merge_payloads(
@@ -3712,20 +3936,114 @@ class RAGService:
         )
         prompt_prep_started = time.monotonic()
         verified_facts_str = ""
+        fact_res = None
+        extracted_endpoints: list[Any] = []
+        param_scope = (
+            classify_parameter_query_scope(question)
+            if intent == "parameters" or is_api_parameter_query(question)
+            else None
+        )
+
+        def _collect_py_sources_for_endpoints(units: tuple | list) -> dict[str, str]:
+            py_srcs: dict[str, str] = {}
+            if repo_root is not None and repo_root.is_dir():
+                skip_dirs = {
+                    ".git",
+                    "node_modules",
+                    ".venv",
+                    "venv",
+                    "__pycache__",
+                    ".next",
+                    "dist",
+                    "build",
+                }
+                for p in sorted(repo_root.rglob("*.py")):
+                    rel = p.relative_to(repo_root)
+                    if any(
+                        part in skip_dirs or part.lower() in {"test", "tests"}
+                        for part in rel.parts
+                    ):
+                        continue
+                    if p.name.lower().startswith("test_"):
+                        continue
+                    py_srcs[self._get_relative_path(str(p))] = p.read_text(
+                        encoding="utf-8", errors="replace"
+                    )
+            else:
+                for u in units:
+                    if u.file_path.endswith(".py"):
+                        norm_fp = self._get_relative_path(u.file_path)
+                        if norm_fp in py_srcs:
+                            py_srcs[norm_fp] = f"{py_srcs[norm_fp]}\n{u.content}"
+                        else:
+                            py_srcs[norm_fp] = u.content
+            return py_srcs
+
+        def _build_combined_verified_facts(current_packed: PackedContextResult) -> tuple[Any, str]:
+            nonlocal extracted_endpoints
+            f_res = extract_code_facts(
+                packed_units=current_packed.units,
+                question=question,
+                repository_id=str(repository_id or repository_name or ""),
+                cross_stack_edges=cross_stack_edges,
+                repo_root=repo_root,
+            )
+            base_facts = format_verified_facts_block(f_res, question=question)
+            if param_scope not in {"api", "broad", "ml"}:
+                return f_res, base_facts
+
+            py_srcs = _collect_py_sources_for_endpoints(current_packed.units)
+            ml_facts = (
+                format_ml_parameter_facts(
+                    py_srcs,
+                    packed_units=current_packed.units,
+                    max_chars=500,
+                )
+                if param_scope in {"ml", "broad"} and py_srcs
+                else ""
+            )
+            if param_scope == "ml":
+                parts = [p for p in (ml_facts, base_facts) if p]
+                return f_res, "\n".join(parts)
+
+            if not extracted_endpoints:
+                extracted_endpoints = extract_fastapi_endpoints(py_srcs) if py_srcs else []
+            api_facts = format_api_parameter_facts(
+                extracted_endpoints,
+                packed_units=current_packed.units,
+                max_chars=1200 if param_scope == "broad" else 900,
+            )
+            settings_facts = (
+                format_settings_parameter_facts(
+                    py_srcs,
+                    packed_units=current_packed.units,
+                    max_chars=400,
+                )
+                if param_scope == "broad" and py_srcs
+                else ""
+            )
+            fact_parts = [p for p in (api_facts, ml_facts, settings_facts, base_facts) if p]
+            if not fact_parts:
+                return f_res, ""
+            if param_scope == "api":
+                return f_res, api_facts or base_facts
+            combined = "\n".join(fact_parts)
+            if len(combined) > 1600:
+                head = "\n".join(p for p in (api_facts, ml_facts, settings_facts) if p)
+                remaining = max(0, 1600 - len(head) - 1)
+                trimmed_base = format_verified_facts_block(
+                    f_res, question=question, max_chars=remaining
+                )
+                combined = "\n".join(p for p in (head, trimmed_base) if p)
+            return f_res, combined
+
         try:
             repo_root = self._resolve_repo_root(
                 repository_id or repository_name,
                 repository_name=repository_name,
                 search_results=search_results,
             )
-            fact_res = extract_code_facts(
-                packed_units=packed.units,
-                question=question,
-                repository_id=str(repository_id or repository_name or ""),
-                cross_stack_edges=cross_stack_edges,
-                repo_root=repo_root,
-            )
-            verified_facts_str = format_verified_facts_block(fact_res, question=question)
+            fact_res, verified_facts_str = _build_combined_verified_facts(packed)
             if verified_facts_str and packed.used_chars + len(verified_facts_str) + 48 > final_budget:
                 adjusted_budget = max(0, final_budget - len(verified_facts_str) - 48)
                 if adjusted_budget > 0:
@@ -3740,14 +4058,7 @@ class RAGService:
                     )
                     if repacked.context_used > 0:
                         packed = repacked
-                        fact_res = extract_code_facts(
-                            packed_units=packed.units,
-                            question=question,
-                            repository_id=str(repository_id or repository_name or ""),
-                            cross_stack_edges=cross_stack_edges,
-                            repo_root=repo_root,
-                        )
-                        verified_facts_str = format_verified_facts_block(fact_res, question=question)
+                        fact_res, verified_facts_str = _build_combined_verified_facts(packed)
                 else:
                     verified_facts_str = ""
         except Exception as exc:
@@ -3833,21 +4144,10 @@ class RAGService:
             fallback_answer = ""
             if is_api_parameter_query(question):
                 try:
-                    py_srcs: dict[str, str] = {}
-                    if repo_root is not None and repo_root.is_dir():
-                        skip_dirs = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", "dist", "build"}
-                        for p in sorted(repo_root.rglob("*.py")):
-                            rel = p.relative_to(repo_root)
-                            if any(part in skip_dirs or part.lower() in {"test", "tests"} for part in rel.parts):
-                                continue
-                            if p.name.lower().startswith("test_"):
-                                continue
-                            py_srcs[self._get_relative_path(str(p))] = p.read_text(encoding="utf-8", errors="replace")
-                    else:
-                        for u in packed.units:
-                            if u.file_path.endswith(".py"):
-                                py_srcs[u.file_path] = u.content
-                    eps = extract_fastapi_endpoints(py_srcs)
+                    eps = extracted_endpoints
+                    if not eps:
+                        py_srcs = _collect_py_sources_for_endpoints(packed.units)
+                        eps = extract_fastapi_endpoints(py_srcs) if py_srcs else []
                     if eps:
                         from app.services.rag.context_packer import build_citation_handle
 

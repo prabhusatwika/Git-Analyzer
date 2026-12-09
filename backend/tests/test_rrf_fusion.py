@@ -454,8 +454,13 @@ def test_rrf_config_override_rag_and_repository_isolation(tmp_path, monkeypatch)
     rag.llm_service = MagicMock()
     rag.llm_service.generate_answer.return_value = "Alice session verification lives in auth.py."
     rag_res = rag.ask("alice/repo", "Where is verify_alice_session defined?")
-    assert rag_res == {
-        "answer": "Alice session verification lives in auth.py.",
-        "context_used": 1,
-        "sources": [{"file_path": "auth.py", "language": "python"}],
-    }
+    assert "Alice session verification lives in auth.py" in rag_res["answer"]
+    assert "[auth.py:L1-L2]" in rag_res["answer"]
+    assert rag_res["context_used"] == 1
+    assert rag_res["sources"] == [{"file_path": "auth.py", "language": "python"}]
+    assert rag_res["citation_status"] == "ALL_VALID"
+    assert rag_res["citation_summary"] == {"total": 1, "valid": 1, "invalid": 0}
+    assert isinstance(rag_res["source_details"], list)
+    assert len(rag_res["source_details"]) == 1
+    assert rag_res["source_details"][0]["file_path"] == "auth.py"
+    assert rag_res["source_details"][0]["verification_status"] == "verified_cited"

@@ -115,6 +115,7 @@ async def chat(
         connected_repo=user_repo,
         authenticated_user_id=user.id,
         db=db,
+        history=request.history,
     )
 
     return ChatResponse(
@@ -154,6 +155,7 @@ async def chat_stream(
                 connected_repo=user_repo,
                 authenticated_user_id=user.id,
                 db=db,
+                history=request.history,
                 progress_callback=event_queue.put,
             )
             payload = ChatResponse(

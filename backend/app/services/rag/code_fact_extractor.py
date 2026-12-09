@@ -928,6 +928,8 @@ def analyze_python_dependencies(
 def _unit_covers_fact(unit: PackedContextUnit, fact: CodeFact) -> bool:
     if not fact.file_path or fact.start_line < 1:
         return False
+    if unit.start_line is None or unit.end_line is None:
+        return False
     if normalize_repo_path(unit.file_path) != normalize_repo_path(fact.file_path):
         return False
     return unit.start_line <= fact.start_line and fact.end_line <= unit.end_line
@@ -951,6 +953,18 @@ def _fact_priority(fact: CodeFact, question: str) -> tuple[int, str, int]:
         return (3, fact.file_path, fact.start_line)
     if ftype in {"exception_handling", "frontend_http_request"} and _is_exception_query(q):
         return (1, fact.file_path, fact.start_line)
+    if ("frontend" in q and any(k in q for k in ("backend", "communicate", "endpoint", "http", "api"))):
+        fe_be_order = {
+            "frontend_http_request": 0,
+            "fastapi_route": 1,
+            "cross_stack_edge": 2,
+            "service_call": 4,
+            "model_training": 5,
+            "model_construction": 5,
+            "model_prediction": 5,
+        }
+        if ftype in fe_be_order:
+            return (fe_be_order[ftype], fact.file_path, fact.start_line)
     if is_architecture_query(q):
         arch_order = {
             "cross_stack_edge": 0,
@@ -1097,7 +1111,7 @@ def extract_code_facts(
                 source=unit.content,
                 file_path=norm_path,
                 repository_id=repository_id,
-                line_offset=max(0, unit.start_line - 1),
+                line_offset=max(0, unit.start_line - 1) if unit.start_line is not None else 0,
             )
             all_facts.extend(f_list)
             errors.extend(f_errs)
@@ -1122,7 +1136,7 @@ def extract_code_facts(
                     source=unit.content,
                     file_path=norm_path,
                     repository_id=repository_id,
-                    line_offset=max(0, unit.start_line - 1),
+                    line_offset=max(0, unit.start_line - 1) if unit.start_line is not None else 0,
                 )
             )
         elif Path(norm_path).name.lower() == "pyproject.toml" or (
@@ -1140,6 +1154,14 @@ def extract_code_facts(
             continue
         s_line, e_line = edge.source_line_range
         status = "verified" if edge.verification_status == "verified" else "probable"
+        if edge.relationship_type == "be_service_to_caller_route":
+            edge_op = f"{edge.source_symbol} is called by route {edge.target_symbol} in {edge.target_file}"
+        elif edge.relationship_type == "fe_http_to_be_route":
+            edge_op = f"{edge.source_symbol} sends HTTP request to {edge.target_symbol} in {edge.target_file}"
+        elif edge.relationship_type == "be_route_to_service":
+            edge_op = f"{edge.source_symbol} calls service {edge.target_symbol} in {edge.target_file}"
+        else:
+            edge_op = f"{edge.source_symbol} -> {edge.target_file} ({edge.target_symbol}) ({edge.relationship_type.replace('_', ' ')})"
         all_facts.append(
             CodeFact(
                 fact_type="cross_stack_edge",
@@ -1148,7 +1170,7 @@ def extract_code_facts(
                 start_line=s_line,
                 end_line=e_line,
                 symbol=edge.source_symbol,
-                operation=f"{edge.source_symbol} -> {edge.target_file} ({edge.target_symbol}) via {edge.relationship_type}",
+                operation=edge_op,
                 relationship=edge.relationship_type,
                 verification_status=status,
                 source_evidence=edge.evidence,

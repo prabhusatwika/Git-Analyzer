@@ -16,9 +16,24 @@ from app.services.rag.file_detector import normalize_repo_path
 
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options"})
 
-_API_PARAM_QUERY_RE = re.compile(
-    r"(?:\b(?:request|input|query|path|body|api|endpoint|route)\s+parameters?\b|"
+_API_PARAM_EXPLICIT_RE = re.compile(
+    r"(?:\b(?:request|query|path|body|header|api|endpoint|route)\s+parameters?\b|"
+    r"\brequest/input\s+parameters?\b|"
     r"\bparameters?\s+accepted\s+by\b|\bgroup(?:ed)?\s+by\s+endpoint\b)",
+    re.IGNORECASE,
+)
+_API_SURFACE_CUE_RE = re.compile(
+    r"\b(?:api|endpoints?|routes?|routers?|http|request\s+bod(?:y|ies)|payloads?)\b",
+    re.IGNORECASE,
+)
+_PARAM_OR_INPUT_WORD_RE = re.compile(
+    r"\b(?:parameters?|input\s+parameters?|inputs?\s+(?:accepted|expected|required))\b",
+    re.IGNORECASE,
+)
+_ML_PARAM_CUE_RE = re.compile(
+    r"(?:\bhyperparameters?\b|\bmodel\s+inputs?\b|\bmodel\s+features?\b|"
+    r"\binput\s+features?\b|\btarget\s+variable\b|"
+    r"\bfeatures?\s+(?:used|passed|extracted)\b)",
     re.IGNORECASE,
 )
 
@@ -68,8 +83,26 @@ class ExtractedAPIEndpoint:
     body_schema: PydanticSchemaInfo | None = None
 
 
+def classify_parameter_query_scope(question: str) -> str:
+    """
+    Distinguish parameter question scopes without over-classifying broad project
+    input questions as API-only:
+    - "api": explicit API/endpoint/route/request/query/path/body/header parameter queries
+    - "ml": ML model input features / hyperparameters queries without API cues
+    - "broad": general project-wide "input parameters" / "parameters used" queries
+    """
+    q = question or ""
+    if _API_PARAM_EXPLICIT_RE.search(q) or (
+        _API_SURFACE_CUE_RE.search(q) and _PARAM_OR_INPUT_WORD_RE.search(q)
+    ):
+        return "api"
+    if _ML_PARAM_CUE_RE.search(q):
+        return "ml"
+    return "broad"
+
+
 def is_api_parameter_query(question: str) -> bool:
-    return bool(_API_PARAM_QUERY_RE.search(question or ""))
+    return classify_parameter_query_scope(question) == "api"
 
 
 def _unparse(node: ast.AST | None) -> str:
@@ -330,6 +363,282 @@ def extract_fastapi_endpoints(
     return endpoints
 
 
+def _find_covering_handle(
+    file_path: str,
+    start_line: int,
+    end_line: int,
+    packed_units: tuple | list | None,
+) -> str | None:
+    if not packed_units:
+        return None
+    from app.services.rag.context_packer import build_citation_handle
+
+    norm_target = normalize_repo_path(file_path)
+    for u in packed_units:
+        u_start = getattr(u, "start_line", None)
+        u_end = getattr(u, "end_line", None)
+        if (
+            u_start is not None
+            and u_end is not None
+            and normalize_repo_path(u.file_path) == norm_target
+            and u_start <= start_line
+            and end_line <= u_end
+        ):
+            handle = build_citation_handle(u)
+            if handle:
+                return handle
+    return None
+
+
+def _format_endpoint_lines(
+    ep: ExtractedAPIEndpoint,
+    *,
+    ep_cite: str,
+    schema_cite: str | None,
+    include_schema_fields: bool = True,
+) -> list[str]:
+    lines: list[str] = [f"- **`{ep.http_method} {ep.path}`** (`{ep.handler_name}`) {ep_cite}"]
+    if not ep.parameters:
+        lines.append("  - No request/input parameters.")
+    else:
+        for p in ep.parameters:
+            req_lbl = "required" if p.required else f"optional, default={p.default}"
+            cons_str = f", constraints: {', '.join(p.constraints)}" if p.constraints else ""
+            lines.append(
+                f"  - `{p.name}` ({p.location}, `{p.type_annotation}`, {req_lbl}{cons_str})"
+            )
+            if include_schema_fields and p.location == "body" and ep.body_schema is not None and schema_cite:
+                sc = ep.body_schema
+                lines.append(f"    - Schema `{sc.name}` {schema_cite}:")
+                for fld in sc.fields:
+                    f_req = "required" if fld.required else f"optional, default={fld.default}"
+                    f_cons = f", {', '.join(fld.constraints)}" if fld.constraints else ""
+                    lines.append(
+                        f"      - `{fld.name}`: `{fld.type_annotation}` ({f_req}{f_cons})"
+                    )
+    if ep.dependencies:
+        lines.append(
+            f"  - Internal `Depends(...)` injections (not API inputs): {', '.join(ep.dependencies)}"
+        )
+    return lines
+
+
+def format_api_parameter_facts(
+    endpoints: list[ExtractedAPIEndpoint],
+    *,
+    packed_units: tuple | list | None,
+    max_chars: int = 800,
+) -> str:
+    """
+    Format AST-verified FastAPI endpoint parameters and `Depends(...)` exclusions
+    for inclusion in `VERIFIED CODE FACTS` during normal LLM generation.
+
+    Strictly omits any endpoint or schema that is not covered by a unit in
+    `packed_units` so zero unverified handles or ungrounded claims are emitted.
+    """
+    if not endpoints or not packed_units or max_chars <= 0:
+        return ""
+
+    out_lines: list[str] = []
+    total_len = 0
+
+    for ep in endpoints:
+        ep_cite = _find_covering_handle(ep.file_path, ep.start_line, ep.end_line, packed_units)
+        if not ep_cite:
+            continue
+
+        schema_cite: str | None = None
+        if ep.body_schema is not None:
+            sc = ep.body_schema
+            schema_cite = _find_covering_handle(sc.file_path, sc.start_line, sc.end_line, packed_units)
+
+        ep_lines = _format_endpoint_lines(
+            ep,
+            ep_cite=ep_cite,
+            schema_cite=schema_cite,
+            include_schema_fields=bool(schema_cite),
+        )
+        block = "\n".join(ep_lines)
+        added = len(block) + (1 if out_lines else 0)
+        if total_len + added > max_chars:
+            if not out_lines:
+                # Fit at least the endpoint header line if budget is tight
+                header_only = ep_lines[0]
+                if len(header_only) <= max_chars:
+                    out_lines.append(header_only)
+            break
+        out_lines.extend(ep_lines)
+        total_len += added
+
+    return "\n".join(out_lines)
+
+
+def format_settings_parameter_facts(
+    python_sources: dict[str, str],
+    *,
+    packed_units: tuple | list | None,
+    max_chars: int = 400,
+) -> str:
+    """
+    Extract `BaseSettings` / `Settings` configuration fields from Python config
+    files, strictly limited to fields covered by `packed_units` so every emitted
+    citation handle is guaranteed valid.
+    """
+    if not python_sources or not packed_units or max_chars <= 0:
+        return ""
+
+    by_handle: dict[tuple[str, str], list[str]] = {}
+    for raw_path in sorted(python_sources):
+        norm_fp = normalize_repo_path(raw_path)
+        fp_low = norm_fp.lower()
+        fp_slashed = f"/{fp_low}"
+        if not (
+            fp_low.endswith(("config.py", "settings.py"))
+            or "/config/" in fp_slashed
+        ):
+            continue
+        source = python_sources[raw_path]
+        if not source:
+            continue
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            base_names = {_dotted_name(b).rsplit(".", 1)[-1] for b in node.bases}
+            if node.name != "Settings" and "BaseSettings" not in base_names:
+                continue
+            for stmt in node.body:
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                    field_name = stmt.target.id
+                    if field_name.startswith("_") or field_name == "model_config":
+                        continue
+                    s_line = getattr(stmt, "lineno", node.lineno)
+                    e_line = getattr(stmt, "end_lineno", s_line) or s_line
+                    handle = _find_covering_handle(norm_fp, s_line, e_line, packed_units)
+                    if not handle:
+                        continue
+                    ann = _unparse(stmt.annotation)
+                    key = (node.name, handle)
+                    by_handle.setdefault(key, [])
+                    entry = f"`{field_name}` (`{ann}`)"
+                    if entry not in by_handle[key]:
+                        by_handle[key].append(entry)
+
+    if not by_handle:
+        return ""
+
+    lines: list[str] = []
+    total_len = 0
+    for (cls_name, handle), fields in by_handle.items():
+        line = f"- Configuration / Environment Variables (`{cls_name}`): {', '.join(fields)} {handle}"
+        if len(line) > max_chars and not lines:
+            # Trim field list to fit budget while preserving the exact handle
+            kept: list[str] = []
+            for f in fields:
+                cand = f"- Configuration / Environment Variables (`{cls_name}`): {', '.join([*kept, f])} {handle}"
+                if len(cand) <= max_chars:
+                    kept.append(f)
+                else:
+                    break
+            if kept:
+                line = f"- Configuration / Environment Variables (`{cls_name}`): {', '.join(kept)} {handle}"
+            else:
+                continue
+        added = len(line) + (1 if lines else 0)
+        if total_len + added > max_chars:
+            break
+        lines.append(line)
+        total_len += added
+
+    return "\n".join(lines)
+
+
+def format_ml_parameter_facts(
+    python_sources: dict[str, str],
+    *,
+    packed_units: tuple | list | None,
+    max_chars: int = 500,
+) -> str:
+    """
+    Deterministically extract ML feature lists (e.g. `features = [...]`) and
+    target definitions (e.g. `df['target'] = ...`) from Python files, strictly
+    restricted to statements covered by `packed_units`.
+    """
+    if not python_sources or not packed_units or max_chars <= 0:
+        return ""
+
+    lines: list[str] = []
+    seen: set[str] = set()
+    total_len = 0
+
+    for raw_path in sorted(python_sources):
+        norm_fp = normalize_repo_path(raw_path)
+        source = python_sources[raw_path]
+        if not source:
+            continue
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                s_line = getattr(node, "lineno", None)
+                e_line = getattr(node, "end_lineno", s_line) or s_line
+                if s_line is None:
+                    continue
+                for tgt in node.targets:
+                    is_features = isinstance(tgt, ast.Name) and tgt.id.lower() in {
+                        "features",
+                        "feature_cols",
+                        "feature_columns",
+                        "model_features",
+                    }
+                    is_target = (
+                        isinstance(tgt, ast.Name) and tgt.id.lower() in {"target", "y"}
+                    ) or (
+                        isinstance(tgt, ast.Subscript)
+                        and isinstance(tgt.slice, ast.Constant)
+                        and isinstance(tgt.slice.value, str)
+                        and tgt.slice.value.lower() == "target"
+                    )
+                    if not (is_features or is_target):
+                        continue
+                    handle = _find_covering_handle(norm_fp, s_line, e_line, packed_units)
+                    if not handle:
+                        continue
+                    if is_features and isinstance(node.value, (ast.List, ast.Tuple)):
+                        items = [
+                            str(el.value)
+                            for el in node.value.elts
+                            if isinstance(el, ast.Constant) and isinstance(el.value, str)
+                        ]
+                        if items:
+                            line = f"- ML Input Features (`{tgt.id}`): {', '.join(f'`{i}`' for i in items)} {handle}"
+                        else:
+                            line = f"- ML Input Features (`{tgt.id}`): `{_unparse(node.value)}` {handle}"
+                    elif is_target:
+                        tgt_name = _unparse(tgt)
+                        rhs = _unparse(node.value)
+                        line = f"- ML Target Variable (`{tgt_name}`): `{rhs}` {handle}"
+                    else:
+                        continue
+
+                    if line in seen:
+                        continue
+                    seen.add(line)
+                    added = len(line) + (1 if lines else 0)
+                    if total_len + added <= max_chars:
+                        lines.append(line)
+                        total_len += added
+
+    return "\n".join(lines)
+
+
 def format_api_parameters_fallback(
     endpoints: list[ExtractedAPIEndpoint],
     *,
@@ -345,14 +654,9 @@ def format_api_parameters_fallback(
         return ""
 
     def _cite(fp: str, s: int, e: int) -> str:
-        if packed_units:
-            from app.services.rag.context_packer import build_citation_handle
-
-            for u in packed_units:
-                if normalize_repo_path(u.file_path) == normalize_repo_path(fp) and u.start_line <= s and e <= u.end_line:
-                    h = build_citation_handle(u)
-                    if h:
-                        return h
+        covered = _find_covering_handle(fp, s, e, packed_units)
+        if covered:
+            return covered
         h = f"[{fp}:L{s}-L{e}]" if s != e else f"[{fp}:L{s}]"
         if allowed_handles is not None and h not in allowed_handles:
             return f"`{fp}`"
@@ -382,27 +686,18 @@ def format_api_parameters_fallback(
     ]
     for ep in endpoints:
         ep_cite = _cite(ep.file_path, ep.start_line, ep.end_line)
-        lines.append(f"- **`{ep.http_method} {ep.path}`** (`{ep.handler_name}`) {ep_cite}")
-        if not ep.parameters:
-            lines.append("  - No request/input parameters.")
-        else:
-            for p in ep.parameters:
-                req_lbl = "required" if p.required else f"optional, default={p.default}"
-                cons_str = f", constraints: {', '.join(p.constraints)}" if p.constraints else ""
-                lines.append(
-                    f"  - `{p.name}` ({p.location}, `{p.type_annotation}`, {req_lbl}{cons_str})"
-                )
-                if p.location == "body" and ep.body_schema is not None:
-                    sc = ep.body_schema
-                    sc_cite = _cite(sc.file_path, sc.start_line, sc.end_line)
-                    lines.append(f"    - Schema `{sc.name}` {sc_cite}:")
-                    for fld in sc.fields:
-                        f_req = "required" if fld.required else f"optional, default={fld.default}"
-                        f_cons = f", {', '.join(fld.constraints)}" if fld.constraints else ""
-                        lines.append(
-                            f"      - `{fld.name}`: `{fld.type_annotation}` ({f_req}{f_cons})"
-                        )
-        if ep.dependencies:
-            lines.append(f"  - Internal `Depends(...)` injections (not API inputs): {', '.join(ep.dependencies)}")
+        schema_cite = (
+            _cite(ep.body_schema.file_path, ep.body_schema.start_line, ep.body_schema.end_line)
+            if ep.body_schema is not None
+            else None
+        )
+        lines.extend(
+            _format_endpoint_lines(
+                ep,
+                ep_cite=ep_cite,
+                schema_cite=schema_cite,
+                include_schema_fields=True,
+            )
+        )
 
     return "\n".join(lines)

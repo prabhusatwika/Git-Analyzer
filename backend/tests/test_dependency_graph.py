@@ -616,3 +616,49 @@ class TestBoundedGraphCache:
             t.join()
 
         assert len(errors) == 0
+
+
+class TestSimplePythonImportFastPath:
+    def test_fast_path_matches_ast_on_simple_imports(self):
+        from app.services.architecture.dependency_graph import (
+            _fast_parse_simple_python_from_import,
+            safe_normalize_python_snippet,
+        )
+
+        for snippet, exp_mod, exp_sym in [
+            ("from src.module_123 import Symbol", "src.module_123", "Symbol"),
+            ("from os import path", "os", "path"),
+            ("from pkg.sub_pkg import _helper_1", "pkg.sub_pkg", "_helper_1"),
+        ]:
+            fast = _fast_parse_simple_python_from_import(snippet)
+            stmts = safe_normalize_python_snippet(snippet)
+            assert fast is not None and len(fast) == 1
+            assert stmts is not None and len(stmts) == 1
+            slot = fast[0]
+            assert slot.declaration_index == 0
+            assert slot.target_raw == exp_mod
+            assert slot.symbol_name == exp_sym
+            assert slot.dependency_type == "import_from"
+
+    def test_fast_path_rejects_non_simple_and_falls_back(self):
+        from app.services.architecture.dependency_graph import (
+            _fast_parse_simple_python_from_import,
+        )
+
+        non_simple = [
+            "from pkg import Sym as Alias",
+            "from pkg import A, B",
+            "from pkg import (A)",
+            "from .pkg import A",
+            "from .. import A",
+            "from pkg import A  # comment",
+            "from pkg import A; import os",
+            "from pkg import (\n    A,\n)",
+            "from __future__ import annotations",
+            "from class import def",
+            "from pkg import async",
+            "from 123bad import Sym",
+            "import os",
+        ]
+        for snippet in non_simple:
+            assert _fast_parse_simple_python_from_import(snippet) is None, snippet

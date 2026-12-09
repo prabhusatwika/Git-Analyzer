@@ -189,6 +189,31 @@ _CONCEPT_ALIAS_RULES: tuple[tuple[frozenset[str], tuple[str, ...]], ...] = (
         frozenset({"error", "handling"}),
         ("exception", "httpexception", "logger"),
     ),
+    # Parameter / payload / schema / argument concepts
+    (
+        frozenset({"parameters"}),
+        ("param", "query", "path", "body", "schema", "basemodel", "config", "settings"),
+    ),
+    (
+        frozenset({"parameter"}),
+        ("param", "query", "path", "body", "schema", "basemodel", "config", "settings"),
+    ),
+    (
+        frozenset({"payload"}),
+        ("body", "schema", "basemodel", "request", "field"),
+    ),
+    (
+        frozenset({"schema"}),
+        ("basemodel", "field", "pydantic", "request", "response"),
+    ),
+    (
+        frozenset({"arguments"}),
+        ("args", "kwargs", "def", "param"),
+    ),
+    (
+        frozenset({"inputs"}),
+        ("input", "param", "query", "body", "schema", "features"),
+    ),
 )
 
 

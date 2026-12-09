@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal, init_db
 from app.core.rate_limit import RateLimitMiddleware
 from app.services.indexing.indexing_coordinator import coordinator, recover_stale_indexing_jobs
+from app.services.repository.clone_service import CloneService
 
 
 @asynccontextmanager
@@ -66,7 +67,7 @@ async def readiness_check() -> dict[str, str]:
 
     # 2. Storage writeability check
     try:
-        storage_dir = Path("storage")
+        storage_dir = Path(CloneService().STORAGE_DIRECTORY).parent
         storage_dir.mkdir(parents=True, exist_ok=True)
         probe_file = storage_dir / ".ready_probe"
         probe_file.write_text("ok", encoding="utf-8")

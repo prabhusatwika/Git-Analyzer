@@ -503,3 +503,74 @@ def test_prompt_includes_inline_citation_and_verified_fact_adherence_instruction
     assert "do not contradict them using general assumptions" in prompt
     assert "never in a footer, invented lines, or ``` fence" in prompt
     assert "Cite inline without backticks" in prompt
+
+
+def test_extract_code_facts_handles_none_start_line_for_python_and_js_ts():
+    py_code = textwrap.dedent(
+        """\
+        from sklearn.ensemble import RandomForestRegressor
+
+        def train_model():
+            model = RandomForestRegressor(n_estimators=100)
+            model.fit(X, y)
+            return model
+        """
+    )
+    ts_code = textwrap.dedent(
+        """\
+        export async function fetchStockQuote(ticker: string) {
+          const res = await fetch(`/api/stock/quote?ticker=${ticker}`);
+          return res.json();
+        }
+        """
+    )
+    py_none = PackedContextUnit(
+        repository_id="repo-1",
+        file_path="backend/app/services/prediction.py",
+        language="python",
+        start_line=None,
+        end_line=None,
+        symbol_name="train_model",
+        chunk_type="function",
+        content=py_code,
+        rank=1,
+        chunk_index=0,
+    )
+    ts_none = PackedContextUnit(
+        repository_id="repo-1",
+        file_path="src/lib/stock.ts",
+        language="typescript",
+        start_line=None,
+        end_line=None,
+        symbol_name="fetchStockQuote",
+        chunk_type="function",
+        content=ts_code,
+        rank=2,
+        chunk_index=0,
+    )
+
+    res_none = extract_code_facts(
+        packed_units=[py_none, ts_none],
+        question="How does stock prediction and quote fetching work?",
+        repository_id="repo-1",
+    )
+    assert isinstance(res_none.verified_facts, tuple)
+    assert res_none.verified_facts == ()
+
+    py_offset = _unit("backend/app/services/prediction.py", py_code, start_line=10)
+    ts_offset = _unit("src/lib/stock.ts", ts_code, start_line=20)
+    res_offset = extract_code_facts(
+        packed_units=[py_offset, ts_offset],
+        question="How does stock prediction and quote fetching work?",
+        repository_id="repo-1",
+    )
+    assert any(
+        f.fact_type == "model_training" and f.start_line == 14
+        for f in res_offset.verified_facts
+    )
+    assert any(
+        f.fact_type == "frontend_http_request"
+        and "/api/stock/quote" in f.operation
+        and f.start_line == 21
+        for f in res_offset.verified_facts
+    )

@@ -2178,6 +2178,103 @@ def _pick_unused_marker(text: str) -> str:
     return candidate
 
 
+_VERIFIED_HEADING_RE = re.compile(
+    r"^\s*(?:#{1,6}\s+)?(?:[*_]{1,2}\s*)?verified\b",
+    re.IGNORECASE,
+)
+_VERIFIED_BOLD_HEADING_RE = re.compile(
+    r"^\s*(?:[*_]{2})\s*verified\b[^:\r\n]*?(?:[*_]{2})\s*:?\s*$",
+    re.IGNORECASE,
+)
+_INLINE_VERIFIED_PREFIX_RE = re.compile(
+    r"^(?:[*_]{1,2}\s*)?(?:\[\s*)?verified(?:\s*\])?(?:\s*[*_]{1,2})?\s*(?:[:\-–—]\s*|\s+)",
+    re.IGNORECASE,
+)
+
+
+def _is_verified_heading_text(line_text: str, *, is_atx: bool) -> bool:
+    if is_atx:
+        return bool(_VERIFIED_HEADING_RE.match(line_text))
+    return bool(_VERIFIED_BOLD_HEADING_RE.match(line_text))
+
+
+def _relabel_verified_heading(line_text: str) -> str:
+    return re.sub(r"\bverified\b", "Unverified", line_text, count=1, flags=re.IGNORECASE)
+
+
+def _downgrade_claim_line(line_text: str) -> str:
+    leading = line_text[: len(line_text) - len(line_text.lstrip(" \t"))]
+    rest = line_text[len(leading) :]
+    bullet_match = re.match(r"^((?:[-*+•]|\d+[.)])\s+)", rest)
+    bullet_prefix = bullet_match.group(1) if bullet_match else ""
+    body = rest[len(bullet_prefix) :]
+    stripped_body = _INLINE_VERIFIED_PREFIX_RE.sub("", body).lstrip()
+    if not stripped_body:
+        stripped_body = body
+    if stripped_body.lower().startswith(("unverified:", "not established")):
+        return f"{leading}{bullet_prefix}{stripped_body}"
+    return f"{leading}{bullet_prefix}Unverified: {stripped_body}"
+
+
+def _normalize_claim_for_downgrade(raw_claim: str) -> tuple[str, bool]:
+    """
+    Strip citation handles, `Cite As:` wrappers, surrounding separators, and any
+    inline `VERIFIED` prefix. Returns `(core_claim, had_inline_verified)`.
+    """
+    cleaned = re.sub(
+        r"\s*\(\s*(?:\*\*|__|\*)?\s*cite\s+as\s*:?\s*(?:\*\*|__|\*)?\s*\[[^\]]+\]\s*\)",
+        "",
+        raw_claim,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s*\bcite\s+as\s*:?\s*\[[^\]]+\]", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*\[[^\]]+\]", "", cleaned)
+    cleaned = re.sub(r"^[\s),;:\-–—]+", "", cleaned)
+    cleaned = re.sub(r"[\s.;:!?]+$", "", cleaned)
+    had_inline_verified = bool(_INLINE_VERIFIED_PREFIX_RE.match(cleaned))
+    if had_inline_verified:
+        cleaned = _INLINE_VERIFIED_PREFIX_RE.sub("", cleaned).lstrip()
+    cleaned = re.sub(r"^[\s),;:\-–—]+", "", cleaned)
+    return cleaned.strip(), had_inline_verified
+
+
+_CONTINUATION_PHRASE_RE = re.compile(
+    r"^(?:and|or|but|with|via|for|in|on|to|as|by|from|of)\b",
+    re.IGNORECASE,
+)
+
+
+def _downgrade_claim_in_line(
+    line_text: str,
+    core_claim: str,
+    *,
+    had_inline_verified: bool = False,
+) -> tuple[str, bool]:
+    if not core_claim or len(core_claim) < 3:
+        return line_text, False
+    if not had_inline_verified and _CONTINUATION_PHRASE_RE.match(core_claim):
+        return line_text, False
+    inline_ver_body = _INLINE_VERIFIED_PREFIX_RE.pattern.lstrip("^")
+    pattern = re.compile(
+        rf"(?P<ver>(?:^|(?<=[\s.;:!?])){inline_ver_body})?(?P<core>{re.escape(core_claim)})",
+        re.IGNORECASE,
+    )
+    match = pattern.search(line_text)
+    if match is None:
+        return line_text, False
+    prefix_before = line_text[: match.start()].rstrip().lower()
+    if prefix_before.endswith(("unverified:", "not established")):
+        return line_text, False
+    core_matched = match.group("core")
+    updated = f"{line_text[: match.start()]}Unverified: {core_matched}{line_text[match.end() :]}"
+    return updated, True
+
+
+def _line_index_for_offset(line_starts: list[int], offset: int) -> int:
+    idx = bisect.bisect_right(line_starts, offset) - 1
+    return max(0, idx)
+
+
 def apply_citation_verification(
     answer: str,
     verification: CitationVerificationResult,
@@ -2220,12 +2317,28 @@ def apply_citation_verification(
             if in_fb and c.raw_handle in inline_handles:
                 redundant_footer_spans.append(c)
 
+    has_verified_marker = bool(re.search(r"(?im)\bverified\b", answer))
     if (
         verification.invalid_citation_count == 0
         and not unsupported_handles
         and not redundant_footer_spans
+        and not has_verified_marker
     ):
         return answer
+
+    # Map original answer line indices to citation and alignment evidence.
+    line_starts: list[int] = [0]
+    for idx_ch, ch in enumerate(answer):
+        if ch == "\n":
+            line_starts.append(idx_ch + 1)
+
+    line_citations: dict[int, list[VerifiedCitation]] = defaultdict(list)
+    for c in verification.citations:
+        line_citations[_line_index_for_offset(line_starts, c.start_offset)].append(c)
+
+    line_alignments: dict[int, list[CitationEvidenceAlignment]] = defaultdict(list)
+    for a in verification.alignments:
+        line_alignments[_line_index_for_offset(line_starts, a.citation.start_offset)].append(a)
 
     unsupported_offsets = {
         (a.citation.start_offset, a.citation.end_offset)
@@ -2252,20 +2365,21 @@ def apply_citation_verification(
         ),
         key=lambda c: c.start_offset,
     )
-    if not invalid_spans:
-        return answer
 
     marker = _pick_unused_marker(answer)
-    pieces: list[str] = []
-    cursor = 0
-    for item in invalid_spans:
-        if item.start_offset < cursor:
-            continue
-        pieces.append(answer[cursor : item.start_offset])
-        pieces.append(marker)
-        cursor = item.end_offset
-    pieces.append(answer[cursor:])
-    marked_text = "".join(pieces)
+    if invalid_spans:
+        pieces: list[str] = []
+        cursor = 0
+        for item in invalid_spans:
+            if item.start_offset < cursor:
+                continue
+            pieces.append(answer[cursor : item.start_offset])
+            pieces.append(marker)
+            cursor = item.end_offset
+        pieces.append(answer[cursor:])
+        marked_text = "".join(pieces)
+    else:
+        marked_text = answer
 
     esc = re.escape(marker)
     empty_cite_bracket_re = re.compile(
@@ -2300,7 +2414,7 @@ def apply_citation_verification(
     fence_len = 0
     dropped_any_line = False
 
-    for line in marked_text.splitlines(keepends=False):
+    for line_idx, line in enumerate(marked_text.splitlines(keepends=False)):
         stripped_fence = line.lstrip(" ")
         leading_spaces = len(line) - len(stripped_fence)
         line_in_fence = in_fence
@@ -2331,17 +2445,37 @@ def apply_citation_verification(
         if line_in_fence or marker not in line:
             stripped_line = line.strip()
             if not line_in_fence and not stripped_line:
-                records.append({"kind": "blank", "level": 0, "text": line})
+                records.append({"kind": "blank", "level": 0, "text": line, "line_idx": line_idx, "in_fence": False})
             elif not line_in_fence:
                 atx = _ATX_HEADING_RE.match(stripped_line)
                 if atx and atx.group(2):
-                    records.append({"kind": "heading", "level": len(atx.group(1)), "text": line})
+                    records.append(
+                        {
+                            "kind": "heading",
+                            "level": len(atx.group(1)),
+                            "text": line,
+                            "line_idx": line_idx,
+                            "in_fence": False,
+                            "is_verified_heading": _is_verified_heading_text(stripped_line, is_atx=True),
+                        }
+                    )
+                elif _is_verified_heading_text(stripped_line, is_atx=False):
+                    records.append(
+                        {
+                            "kind": "heading",
+                            "level": 6,
+                            "text": line,
+                            "line_idx": line_idx,
+                            "in_fence": False,
+                            "is_verified_heading": True,
+                        }
+                    )
                 elif _FOOTER_CITE_LABEL_RE.match(line):
-                    records.append({"kind": "heading", "level": 7, "text": line})
+                    records.append({"kind": "heading", "level": 7, "text": line, "line_idx": line_idx, "in_fence": False})
                 else:
-                    records.append({"kind": "content", "level": 0, "text": line})
+                    records.append({"kind": "content", "level": 0, "text": line, "line_idx": line_idx, "in_fence": False})
             else:
-                records.append({"kind": "content", "level": 0, "text": line})
+                records.append({"kind": "content", "level": 0, "text": line, "line_idx": line_idx, "in_fence": True})
             continue
 
         leading = line[: len(line) - len(line.lstrip(" \t"))]
@@ -2373,7 +2507,7 @@ def apply_citation_verification(
 
         if not stripped_updated or is_empty_bullet or is_empty_atx or is_empty_cite_label:
             dropped_any_line = True
-            records.append({"kind": "dropped", "level": 0, "text": ""})
+            records.append({"kind": "dropped", "level": 0, "text": "", "line_idx": line_idx, "in_fence": False})
             continue
 
         if atx_updated and atx_updated.group(2):
@@ -2382,10 +2516,24 @@ def apply_citation_verification(
                     "kind": "heading",
                     "level": len(atx_updated.group(1)),
                     "text": updated,
+                    "line_idx": line_idx,
+                    "in_fence": False,
+                    "is_verified_heading": _is_verified_heading_text(stripped_updated, is_atx=True),
+                }
+            )
+        elif _is_verified_heading_text(stripped_updated, is_atx=False):
+            records.append(
+                {
+                    "kind": "heading",
+                    "level": 6,
+                    "text": updated,
+                    "line_idx": line_idx,
+                    "in_fence": False,
+                    "is_verified_heading": True,
                 }
             )
         else:
-            records.append({"kind": "content", "level": 0, "text": updated})
+            records.append({"kind": "content", "level": 0, "text": updated, "line_idx": line_idx, "in_fence": False})
 
     # Prune headings (and standalone `Cite As:` labels) that became genuinely empty
     # solely due to invalid citation removal.
@@ -2420,6 +2568,104 @@ def apply_citation_verification(
                 dropped_any_line = True
                 changed = True
 
+    # Downgrade unsupported, invalid-cited, indeterminate-under-VERIFIED, and
+    # uncited-under-VERIFIED claims so they never retain a VERIFIED label.
+    verified_heading_idx: int | None = None
+    verified_heading_level = 0
+    verified_heading_has_supported = False
+    downgraded_line_indices: set[int] = set()
+    downgraded_any_claim = False
+    relabeled_any_heading = False
+
+    for i, rec in enumerate(records):
+        kind = rec["kind"]
+        if kind == "dropped" or kind == "blank":
+            continue
+        if kind == "heading":
+            lvl = int(rec["level"])  # type: ignore[arg-type]
+            if verified_heading_idx is not None and lvl <= verified_heading_level:
+                if not verified_heading_has_supported:
+                    records[verified_heading_idx]["text"] = _relabel_verified_heading(
+                        str(records[verified_heading_idx]["text"])
+                    )
+                    relabeled_any_heading = True
+                verified_heading_idx = None
+            if rec.get("is_verified_heading"):
+                verified_heading_idx = i
+                verified_heading_level = lvl
+                verified_heading_has_supported = False
+            continue
+
+        if rec.get("in_fence"):
+            continue
+
+        lidx = int(rec["line_idx"])  # type: ignore[arg-type]
+        l_cits = line_citations.get(lidx, ())
+        l_aligns = line_alignments.get(lidx, ())
+        has_supported = any(a.status == ClaimEvidenceStatus.SUPPORTED for a in l_aligns)
+        has_unsupported = any(a.status == ClaimEvidenceStatus.UNSUPPORTED for a in l_aligns)
+        has_invalid = any(c.status != CitationStatus.VALID for c in l_cits)
+
+        line_text = str(rec["text"])
+        stripped_body = line_text.lstrip(" \t")
+        stripped_body = re.sub(r"^(?:[-*+•]|\d+[.)])\s+", "", stripped_body)
+        has_inline_verified = bool(_INLINE_VERIFIED_PREFIX_RE.match(stripped_body))
+        in_verified_section = verified_heading_idx is not None
+
+        if ((has_unsupported or has_invalid) and not has_supported) or (
+            (in_verified_section or has_inline_verified) and not has_supported
+        ):
+            rec["text"] = _downgrade_claim_line(line_text)
+            downgraded_line_indices.add(lidx)
+            continue
+
+        if in_verified_section and has_supported:
+            verified_heading_has_supported = True
+
+        # Mixed physical line: at least one SUPPORTED claim coexists with an
+        # UNSUPPORTED alignment, an INVALID citation, or a VERIFIED-labelled
+        # INDETERMINATE alignment. Downgrade only the isolated non-supported claims.
+        if has_supported:
+            claim_candidates: list[str] = []
+            for a in l_aligns:
+                if a.status == ClaimEvidenceStatus.UNSUPPORTED:
+                    claim_candidates.append(a.claim_text)
+                elif a.status == ClaimEvidenceStatus.INDETERMINATE:
+                    _, claim_had_ver = _normalize_claim_for_downgrade(a.claim_text)
+                    if in_verified_section or has_inline_verified or claim_had_ver:
+                        claim_candidates.append(a.claim_text)
+            for c in l_cits:
+                if c.status != CitationStatus.VALID:
+                    claim_candidates.append(_extract_claim_text(answer, c.start_offset, c.end_offset))
+
+            cur_line = line_text
+            for raw_claim in claim_candidates:
+                core_claim, claim_had_ver = _normalize_claim_for_downgrade(raw_claim)
+                updated_line, changed_claim = _downgrade_claim_in_line(
+                    cur_line,
+                    core_claim,
+                    had_inline_verified=claim_had_ver,
+                )
+                if changed_claim:
+                    cur_line = updated_line
+                    downgraded_any_claim = True
+            rec["text"] = cur_line
+
+    if verified_heading_idx is not None and not verified_heading_has_supported:
+        records[verified_heading_idx]["text"] = _relabel_verified_heading(
+            str(records[verified_heading_idx]["text"])
+        )
+        relabeled_any_heading = True
+
+    if (
+        not invalid_spans
+        and not downgraded_line_indices
+        and not downgraded_any_claim
+        and not relabeled_any_heading
+        and not dropped_any_line
+    ):
+        return answer
+
     cleaned_lines = [str(rec["text"]) for rec in records if rec["kind"] != "dropped"]
     joined = "\n".join(cleaned_lines)
     if dropped_any_line:
@@ -2429,22 +2675,19 @@ def apply_citation_verification(
     if not joined:
         return "Unable to verify the cited references against the supplied repository context."
 
-    # Citation removal alone can leave the attached assertion sounding verified.
-    # Preserve the answer text, but qualify claims that the deterministic symbol
-    # matcher explicitly rejected or could not assess. This is deliberately a
-    # conservative notice: it does not claim semantic entailment.
+    # Safety-net fallback for multi-line unsupported claims not handled per-line.
     unsupported_claims = [
-        a.claim_text.strip()
+        (a.claim_text.strip(), _line_index_for_offset(line_starts, a.citation.start_offset))
         for a in verification.alignments
         if a.status == ClaimEvidenceStatus.UNSUPPORTED and a.claim_text.strip()
     ]
-    for claim in unsupported_claims:
-        clean_claim = re.sub(r"\s*\[[^\]]+\]", "", claim).strip()
-        clean_claim = re.sub(r"[\s.;:!?]+$", "", clean_claim)
-        if clean_claim and clean_claim in joined and not joined[
-            joined.find(clean_claim):
-        ].lower().startswith("unverified:"):
-            joined = joined.replace(clean_claim, f"Unverified: {clean_claim}", 1)
+    for claim, lidx in unsupported_claims:
+        if lidx in downgraded_line_indices:
+            continue
+        core_claim, _ = _normalize_claim_for_downgrade(claim)
+        updated_joined, changed_joined = _downgrade_claim_in_line(joined, core_claim)
+        if changed_joined:
+            joined = updated_joined
 
     if verification.status == CitationValiditySummaryStatus.ALL_INVALID or (
         verification.total_citation_count > 0

@@ -75,6 +75,32 @@ type ChatMessage = {
   }[];
 };
 
+const _CITE_TARGET =
+  "(?:\\[[^\\[\\]\\n]*\\.(?:py|tsx?|jsx?|json|ya?ml|toml|md|sql|txt|env|css|html|sh)(?::L\\d+(?:-L\\d+)?)?\\]|\\[[^\\[\\]\\n]+:L\\d+(?:-L\\d+)?\\]|[A-Za-z0-9_.\\/-]+\\.(?:py|tsx?|jsx?|json|ya?ml|toml|md|sql|txt|env|css|html|sh):L\\d+(?:-L\\d+)?)";
+
+const INLINE_CITATION_RE = new RegExp(
+  `(?:\\(\\s*(?:Cite\\s+As\\s*:\\s*)?\`?${_CITE_TARGET}\`?\\s*\\)|(?:Cite\\s+As\\s*:\\s*)?\`${_CITE_TARGET}\`|(?:Cite\\s+As\\s*:\\s*)?${_CITE_TARGET})(?![(\\[])`,
+  "gi",
+);
+
+function formatAssistantDisplayContent(content: string): string {
+  if (!content) return "";
+  const segments = content.split(/(```[\s\S]*?```)/g);
+  return segments
+    .map((seg, idx) => {
+      if (idx % 2 === 1) return seg;
+      return seg
+        .replace(INLINE_CITATION_RE, "")
+        .replace(/\[\s*(?:(?:and|,)\s*)*\]/gi, "")
+        .replace(/\(\s*\)/g, "")
+        .replace(/[ \t]+([.,;:!?])/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/[ \t]+$/gm, "");
+    })
+    .join("")
+    .trim();
+}
+
 export function AiChatSection({
   enabled,
   repositoryName,
@@ -495,7 +521,7 @@ export function AiChatSection({
                             hr: () => <hr className="my-6 border-border" />,
                           }}
                         >
-                          {message.content}
+                          {formatAssistantDisplayContent(message.content)}
                         </ReactMarkdown>
                       </div>
 

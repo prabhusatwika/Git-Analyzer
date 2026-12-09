@@ -53,3 +53,16 @@ def test_question_classifier_intent_categories_reconciliation():
 
     expected_classification_intents = expected_phrase_intents | {"file", "code"}
     assert len(expected_classification_intents) == 11
+
+
+def test_repository_purpose_questions_classify_as_repository():
+    qc = QuestionClassifier()
+    for q in (
+        "What is the main purpose of this project?",
+        "What is the purpose of this repository?",
+        "What is this project about?",
+        "What does this application do?",
+    ):
+        analysis = qc.analyze(q)
+        assert analysis.primary_intent == "repository", q
+        assert analysis.response_intent == "repository", q

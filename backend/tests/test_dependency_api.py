@@ -15,6 +15,7 @@ from app.core.database import Base, get_db
 from app.main import app
 from app.models.connected_repository import ConnectedRepository
 from app.models.user import User
+from app.services.repository.clone_service import repository_storage_path
 
 sqlite_engine = create_engine(
     "sqlite:///:memory:",
@@ -90,7 +91,11 @@ def api_test_env(monkeypatch, tmp_path):
     app.dependency_overrides[get_db] = override_get_db
 
     # Create dummy repository source files on disk
-    repo1_dir = tmp_path / "alice-dep-repo"
+    repo1_dir = repository_storage_path(
+        tmp_path,
+        repo1.name,
+        f"github-repository-id:{repo1.github_repo_id}",
+    )
     repo1_dir.mkdir(parents=True)
     # File 1: main.py imports models and services
     (repo1_dir / "main.py").write_text(

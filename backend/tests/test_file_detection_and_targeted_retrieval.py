@@ -1898,7 +1898,18 @@ def test_rag_stage2c4_combined_ambiguous_and_missing_analysis_intent_retrieval_n
     assert all(src["file_path"] in alice_files for src in res["sources"])
 
     validated = ChatResponse.model_validate(res)
-    assert set(res.keys()) == {"answer", "context_used", "sources"}
+    assert {
+        "answer",
+        "context_used",
+        "sources",
+        "citation_status",
+        "citation_summary",
+        "source_details",
+    }.issubset(res.keys())
+    assert res["citation_status"] == "NO_CITATIONS"
+    assert res["citation_summary"] == {"total": 0, "valid": 0, "invalid": 0}
+    assert isinstance(res["source_details"], list)
+    assert len(res["source_details"]) == len(res["sources"])
     assert validated.answer == res["answer"]
     assert validated.context_used == res["context_used"]
     assert len(validated.sources) == len(res["sources"])

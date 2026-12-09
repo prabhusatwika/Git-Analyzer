@@ -17,6 +17,11 @@ export interface ArchitectureEntity {
   details?: string | null;
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface ChatResponse {
   answer: string;
   context_used: number;
@@ -38,6 +43,10 @@ export async function askRepositoryAI(
   repositoryName: string,
   question: string,
   repositoryId?: string,
+  options?: {
+    conversationId?: string;
+    history?: ChatTurn[];
+  },
 ) {
   return backendFetch<ChatResponse>({
     method: "POST",
@@ -47,6 +56,10 @@ export async function askRepositoryAI(
       repository_name: repositoryName,
       repository_id: repositoryId,
       question,
+      ...(options?.conversationId !== undefined
+        ? { conversation_id: options.conversationId }
+        : {}),
+      ...(options?.history !== undefined ? { history: options.history } : {}),
     },
   });
 }

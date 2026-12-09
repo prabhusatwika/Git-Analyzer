@@ -1,6 +1,7 @@
 import inspect
 import logging
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -504,6 +505,86 @@ def fuse_rrf_candidates(
     ]
 
 
+_DEFINITION_CHUNK_TYPES = frozenset(
+    {
+        "function",
+        "method",
+        "async_function",
+        "async_method",
+        "class",
+        "interface",
+        "struct",
+        "handler",
+        "route",
+    }
+)
+_IMPORT_OR_DEP_QUERY_RE = re.compile(
+    r"\b(?:imports?|imported|depend(?:s|encies|ency)?|requirements|package\.json|pyproject\.toml)\b",
+    re.IGNORECASE,
+)
+
+
+def _apply_definition_priority(
+    candidates: list[HybridSearchResult],
+    *,
+    query: str,
+    fusion_method: str = "rrf",
+) -> list[HybridSearchResult]:
+    """
+    Re-rank fused candidates so canonical definitions whose `symbol_name` matches
+    the query outrank incidental mentions/imports, without mutating pure RRF
+    `hybrid_score` / `distance` fields or dropping reference chunks.
+    """
+    if len(candidates) <= 1 or not query or not query.strip():
+        return candidates
+
+    from app.services.search.bm25_service import tokenize_code
+
+    query_tokens = set(tokenize_code(query))
+    if not query_tokens:
+        return candidates
+
+    penalize_imports = not bool(_IMPORT_OR_DEP_QUERY_RE.search(query))
+    is_weighted = (fusion_method or "rrf").strip().lower() == "weighted"
+    max_boost = 0.08 if is_weighted else 0.004
+    import_penalty = 0.10 if is_weighted else 0.005
+
+    scored: list[tuple[float, int, HybridSearchResult]] = []
+    for idx, item in enumerate(candidates):
+        meta = item.metadata or {}
+        ctype = str(meta.get("chunk_type") or "").strip().lower()
+        sym = str(meta.get("symbol_name") or "").strip()
+        delta = 0.0
+
+        if ctype in _DEFINITION_CHUNK_TYPES and sym:
+            sym_tokens = set(tokenize_code(sym))
+            leaf = sym.rsplit(".", 1)[-1]
+            leaf_tokens = set(tokenize_code(leaf))
+            overlap = sym_tokens & query_tokens
+            if overlap:
+                if (
+                    sym.lower() in query_tokens
+                    or leaf.lower() in query_tokens
+                    or (leaf_tokens and leaf_tokens.issubset(query_tokens))
+                ):
+                    relevance = 1.0
+                elif len(overlap) >= 2:
+                    relevance = len(overlap) / max(1, len(sym_tokens))
+                else:
+                    # Single partial token on a multi-token compound symbol (e.g. "stock"
+                    # or "data" in ChartService.get_stock_data) must not receive a boost.
+                    relevance = 0.0
+                delta += max_boost * relevance
+        elif penalize_imports and ctype == "imports":
+            delta -= import_penalty
+
+        adj = item.hybrid_score + delta
+        scored.append((-round(adj, 12), idx, item))
+
+    scored.sort(key=lambda row: (row[0], row[1]))
+    return [row[2] for row in scored]
+
+
 def apply_per_file_diversity_cap(
     candidates: Sequence[HybridSearchResult],
     *,
@@ -858,6 +939,12 @@ class HybridSearchService:
                 top_k=fusion_output_top_k,
             )
 
+        fused = _apply_definition_priority(
+            fused,
+            query=query,
+            fusion_method=effective_method,
+        )
+
         if effective_reranker_enabled and fused:
             reranker = (
                 self.reranker_service
@@ -884,6 +971,7 @@ class HybridSearchService:
         repository_id: str | None = None,
         apply_file_diversity: bool = False,
         max_chunks_per_file: int | None = None,
+        bm25_query_expansion_enabled: bool | None = None,
     ) -> dict[str, Any]:
         """
         Execute hybrid search and return the Chroma-compatible dictionary format
@@ -896,6 +984,7 @@ class HybridSearchService:
             repository_id=repository_id,
             apply_file_diversity=apply_file_diversity,
             max_chunks_per_file=max_chunks_per_file,
+            bm25_query_expansion_enabled=bm25_query_expansion_enabled,
         )
         payload: dict[str, Any] = {
             "ids": [[item.chunk_id for item in results]],

@@ -14,7 +14,13 @@ export async function POST(request: Request) {
     );
   }
 
-  let body: { repository_name?: string; repository_id?: string; question?: string };
+  let body: {
+    repository_name?: string;
+    repository_id?: string;
+    question?: string;
+    conversation_id?: string | null;
+    history?: { role: "user" | "assistant"; content: string }[] | null;
+  };
   try {
     body = await request.json();
   } catch {
@@ -32,6 +38,8 @@ export async function POST(request: Request) {
         repository_name: body.repository_name,
         repository_id: body.repository_id,
         question: body.question,
+        conversation_id: body.conversation_id,
+        history: body.history,
       }),
       cache: "no-store",
       signal: request.signal,

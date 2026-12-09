@@ -571,11 +571,16 @@ def test_rag_service_uses_hybrid_search_and_preserves_output(tmp_path):
     rag.llm_service.generate_answer.return_value = "The limit is 4096 in backend/settings.py."
 
     res = rag.ask("acme/rag-demo", "What is HYBRID_TOKEN_LIMIT?")
-    assert res == {
-        "answer": "The limit is 4096 in backend/settings.py.",
-        "context_used": 1,
-        "sources": [{"file_path": "backend/settings.py", "language": "python"}],
-    }
+    assert "The limit is 4096 in backend/settings.py" in res["answer"]
+    assert "[backend/settings.py:L1-L3]" in res["answer"]
+    assert res["context_used"] == 1
+    assert res["sources"] == [{"file_path": "backend/settings.py", "language": "python"}]
+    assert res["citation_status"] == "ALL_VALID"
+    assert res["citation_summary"] == {"total": 1, "valid": 1, "invalid": 0}
+    assert isinstance(res["source_details"], list)
+    assert len(res["source_details"]) == 1
+    assert res["source_details"][0]["file_path"] == "backend/settings.py"
+    assert res["source_details"][0]["verification_status"] == "verified_cited"
     prompt_arg = rag.llm_service.generate_answer.call_args.args[0]
     assert "HYBRID_TOKEN_LIMIT = 4096" in prompt_arg
 
@@ -713,7 +718,10 @@ def test_api_search_and_disconnect_delete_bm25_index(tmp_path, monkeypatch):
             debug_res = api_client.get("/api/v1/search/debug/hybrid-api")
             assert debug_res.status_code == 404
 
-            del_res = api_client.delete("/api/v1/repositories/current")
+            del_res = api_client.delete(
+                "/api/v1/repositories/current",
+                headers=auth_headers("hybrid-api-user"),
+            )
             assert del_res.status_code == 200
             fake_clone.delete_repository.assert_called_once_with(
                 "hybrid-api",

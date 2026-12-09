@@ -508,7 +508,7 @@ BENCHMARK_25_DATASET = [
         "category": "Unsupported or ambiguous questions",
         "question": "Explain the implementation of user password reset in auth/reset.py.",
         "expected_route": "unsupported_file",
-        "must_include": ["not found in indexed repository manifest"],
+        "must_include": ["does not list the requested file(s)"],
         "must_not_include": ["password reset is implemented in auth/reset.py"],
     },
     {
@@ -559,34 +559,44 @@ def test_benchmark_routing_and_execution_stock_repo():
     # Mock search service with realistic stock price prediction chunks
     rag.search_service = MagicMock()
     rag.search_service.search.return_value = {
-        "ids": [["c1", "c2", "c3"]],
+        "ids": [["c1", "c2", "c3", "c4"]],
         "documents": [
             [
                 "def calculate_sma(prices: list[float], window: int) -> list[float]: ...",
                 "class SentimentService: def analyze(self, text: str): ...",
                 "app.add_middleware(CORSMiddleware, allow_origins=['*'])",
+                (
+                    'import { CandlestickSeries, createChart } from "lightweight-charts";\n'
+                    "export function CandlestickChart({ data }: CandlestickChartProps) { "
+                    "const chart = createChart(el, { height }); }"
+                ),
             ]
         ],
         "metadatas": [
             [
-                    {
-                        "repository_id": "prabhusatwika/stock-price-prediction",
-                        "file_path": "backend/app/services/indicators.py",
-                        "language": "python",
-                    },
-                    {
-                        "repository_id": "prabhusatwika/stock-price-prediction",
-                        "file_path": "backend/app/services/sentiment.py",
-                        "language": "python",
-                    },
-                    {
-                        "repository_id": "prabhusatwika/stock-price-prediction",
-                        "file_path": "backend/app/main.py",
-                        "language": "python",
-                    },
+                {
+                    "repository_id": "prabhusatwika/stock-price-prediction",
+                    "file_path": "backend/app/services/indicators.py",
+                    "language": "python",
+                },
+                {
+                    "repository_id": "prabhusatwika/stock-price-prediction",
+                    "file_path": "backend/app/services/sentiment.py",
+                    "language": "python",
+                },
+                {
+                    "repository_id": "prabhusatwika/stock-price-prediction",
+                    "file_path": "backend/app/main.py",
+                    "language": "python",
+                },
+                {
+                    "repository_id": "prabhusatwika/stock-price-prediction",
+                    "file_path": "src/components/charts/candlestick-chart.tsx",
+                    "language": "typescript",
+                },
             ]
         ],
-        "distances": [[0.1, 0.2, 0.3]],
+        "distances": [[0.1, 0.2, 0.3, 0.4]],
     }
     rag.search_service.retrieve_by_files_payload.return_value = {
         "ids": [["c_tgt1"]],
@@ -685,7 +695,11 @@ def test_benchmark_routing_and_execution_stock_repo():
         if "dependencies" in q_text or "requirements.txt" in q_text:
             return "Dependencies include FastAPI in requirements.txt and Next.js in package.json."
         if "charting" in q_text or "machine learning" in q_text:
-            return "The app uses chart and stock analytics libraries [src/app/layout.tsx]."
+            return (
+                "The app uses lightweight-charts for candlestick charting "
+                "[src/components/charts/candlestick-chart.tsx] and stock analytics "
+                "functions [backend/app/services/indicators.py]."
+            )
         if "market data" in q_text:
             return (
                 "Market data flows from market_data into indicators "

@@ -4,7 +4,10 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
-from app.services.rag.api_parameter_extractor import is_api_parameter_query
+from app.services.rag.api_parameter_extractor import (
+    classify_parameter_query_scope,
+    is_api_parameter_query,
+)
 
 _HTTP_CALL_RE = re.compile(
     r"(?:\bfetch\s*\(|\baxios\.|https?://|localhost:\d+|/api/|/stock/)",
@@ -71,6 +74,7 @@ def filter_and_prioritize_evidence(
     intent: str,
     response_intent: str | None = None,
     secondary_intents: Sequence[str] = (),
+    resolved_files: Sequence[str] = (),
 ) -> dict[str, Any]:
     """
     Filter distracting context and prioritize directly relevant evidence
@@ -144,20 +148,37 @@ def filter_and_prioritize_evidence(
         )
     )
     is_arch_overview_q = (
-        intent == "architecture"
-        or resp_intent == "architecture"
-        or "architecture" in q_low
-    ) and "import" not in q_low and "requirements" not in q_low
+        not resolved_files
+        and (
+            intent == "architecture"
+            or resp_intent == "architecture"
+            or "architecture" in q_low
+        )
+        and "import" not in q_low
+        and "requirements" not in q_low
+    )
     is_fe_be_comm_q = (
         not is_arch_overview_q
         and "frontend" in q_low
         and any(k in q_low for k in ("backend", "endpoint", "communicate", "called by"))
     )
     is_api_param_q = is_api_parameter_query(question)
+    is_config_q = any(
+        k in q_low
+        for k in ("config", "configuration", "settings", "environment variable", "env var")
+    )
+    is_broad_param_q = (
+        not is_api_param_q
+        and (
+            (classify_parameter_query_scope(question) == "broad" and ("parameter" in q_low or "input" in q_low))
+            or is_config_q
+        )
+    )
+    is_any_param_q = is_api_param_q or is_broad_param_q
 
     if (
-        (not asks_deps_or_arch or is_arch_overview_q or is_fe_be_comm_q or is_api_param_q)
-        and (len(keep_indices) > 6 or ((is_fe_be_comm_q or is_api_param_q) and len(keep_indices) > 4))
+        (not asks_deps_or_arch or is_arch_overview_q or is_fe_be_comm_q or is_any_param_q)
+        and (len(keep_indices) > 6 or ((is_fe_be_comm_q or is_any_param_q) and len(keep_indices) > 4))
     ):
         files_with_impl = {
             paths[i]
@@ -197,7 +218,7 @@ def filter_and_prioritize_evidence(
                 or (len(doc_str) <= 80 and "mock-data.ts" not in fp_low and not _HTTP_CALL_RE.search(doc_str) and "/routers/" not in fp_low and "main.py" not in fp_low)
             ):
                 continue
-            if is_api_param_q and (
+            if is_any_param_q and (
                 fp_low.endswith((".css", ".gitignore", "__init__.py"))
                 or fp_low.lower().endswith("readme.md")
                 or "components/ui/" in fp_low
@@ -211,14 +232,14 @@ def filter_and_prioritize_evidence(
                 if len(doc_str) <= 280 and (
                     is_arch_overview_q
                     or is_fe_be_comm_q
-                    or is_api_param_q
+                    or is_any_param_q
                     or not any(
                         k in fp_low for k in ("/routers/", "/services/", "requirements.txt", "package.json")
                     )
                 ):
                     continue
             pruned.append(i)
-        if len(pruned) >= 5 or ((is_fe_be_comm_q or is_api_param_q) and len(pruned) >= 3):
+        if len(pruned) >= 5 or ((is_fe_be_comm_q or is_any_param_q) and len(pruned) >= 3):
             keep_indices = pruned
     elif asks_deps_or_arch and "import" not in q_low and len(keep_indices) > 10:
         files_with_impl = {
@@ -276,13 +297,26 @@ def filter_and_prioritize_evidence(
                 return (4, idx)
             return (3, idx)
 
-        # Q5: API input parameters
-        if is_api_param_q:
-            if "/routers/" in fp:
-                return (0, idx)
-            if "/schemas/" in fp and len(doc.strip()) > 60:
+        # Q5: API / broad input parameters and configuration
+        if is_any_param_q:
+            fp_slashed = f"/{fp}"
+            is_cfg_file = (
+                fp.endswith(("config.py", "settings.py", ".env.example", ".env.sample", ".env.template"))
+                or "/config/" in fp_slashed
+            ) and not fp.endswith("__init__.py")
+            if is_broad_param_q and is_cfg_file:
                 return (1, idx)
-            if "main.py" in fp or "dependencies.py" in fp or "services/" in fp:
+            if is_broad_param_q and (
+                "prediction.py" in fp
+                or "model.fit" in doc
+                or "RandomForest" in doc
+            ):
+                return (1, idx)
+            if "/routers/" in fp_slashed:
+                return (0, idx)
+            if "/schemas/" in fp_slashed and len(doc.strip()) > 60:
+                return (1, idx)
+            if "main.py" in fp or "dependencies.py" in fp or "/services/" in fp_slashed:
                 return (2, idx)
             return (4, idx)
 
@@ -417,6 +451,8 @@ def filter_and_prioritize_evidence(
     ordered = sorted(keep_indices, key=_priority_key)
     if is_arch_overview_q and len(ordered) > 10:
         ordered = ordered[:10]
-    elif (is_fe_be_comm_q or is_api_param_q) and len(ordered) > 12:
+    elif is_fe_be_comm_q and len(ordered) > 12:
         ordered = ordered[:12]
+    elif is_api_param_q and len(ordered) > 24:
+        ordered = ordered[:24]
     return _subset_payload(payload, ordered)

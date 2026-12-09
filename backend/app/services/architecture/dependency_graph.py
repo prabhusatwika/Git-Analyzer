@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import collections
 import functools
+import keyword
 import logging
 import posixpath
 import re
@@ -198,6 +199,37 @@ def deduplicate_edge_evidence(
         return first, EvidenceResolutionStatus.EXACT_DUPLICATE_COLLAPSED
 
     return None, EvidenceResolutionStatus.CONFLICTING_EVIDENCE
+
+
+_SIMPLE_FROM_IMPORT_RE = re.compile(
+    r"\Afrom[ \t]+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)"
+    r"[ \t]+import[ \t]+([A-Za-z_][A-Za-z0-9_]*)\Z"
+)
+
+
+def _fast_parse_simple_python_from_import(canonical_snippet: str) -> list[ExpectedSlot] | None:
+    """
+    Narrow fast-path for simple single-line `from pkg.mod import Symbol` statements.
+    Rejects aliases, commas, parentheses, relative imports, comments, semicolons,
+    multiline snippets, Python keywords, and `__future__` imports, delegating all
+    other snippets to `safe_normalize_python_snippet()`.
+    """
+    m = _SIMPLE_FROM_IMPORT_RE.match(canonical_snippet)
+    if m is None:
+        return None
+    mod, sym = m.group(1), m.group(2)
+    if mod == "__future__" or keyword.iskeyword(sym):
+        return None
+    if any(keyword.iskeyword(part) for part in mod.split(".")):
+        return None
+    return [
+        ExpectedSlot(
+            declaration_index=0,
+            target_raw=mod,
+            symbol_name=sym,
+            dependency_type="import_from",
+        )
+    ]
 
 
 @functools.lru_cache(maxsize=2048)
@@ -661,64 +693,66 @@ class DependencyGraph:
                     )
                 continue
 
-            # Sort group items by file_idx ascending
-            group_items.sort(key=lambda item: item[2])
-
-            # Check index contiguity if indices are valid
-            indices = [item[2] for item in group_items]
-            has_gaps = False
-            if all(idx >= 0 for idx in indices) and len(indices) > 1:
-                for i in range(len(indices) - 1):
-                    if indices[i + 1] != indices[i] + 1:
-                        has_gaps = True
-                        break
-
-            if has_gaps:
-                for edge, ev, _ in group_items:
-                    self.quarantined_edges.append(
-                        QuarantinedEdgeItem(
-                            edge_id=edge.edge_id,
-                            source_file=source_file,
-                            line_span=line_span_str,
-                            reason="NON_CONTIGUOUS_INDEX_SEQUENCE",
-                            detail=f"Indices {indices} for line span {line_span_str} have gaps.",
+            # Sort group items and check index contiguity only when multiple items exist
+            if len(group_items) > 1:
+                group_items.sort(key=lambda item: item[2])
+                indices = [item[2] for item in group_items]
+                has_gaps = False
+                if all(idx >= 0 for idx in indices):
+                    for i in range(len(indices) - 1):
+                        if indices[i + 1] != indices[i] + 1:
+                            has_gaps = True
+                            break
+                if has_gaps:
+                    for edge, ev, _ in group_items:
+                        self.quarantined_edges.append(
+                            QuarantinedEdgeItem(
+                                edge_id=edge.edge_id,
+                                source_file=source_file,
+                                line_span=line_span_str,
+                                reason="NON_CONTIGUOUS_INDEX_SEQUENCE",
+                                detail=f"Indices {indices} for line span {line_span_str} have gaps.",
+                            )
                         )
-                    )
-                continue
+                    continue
 
             # Parse snippet to expected slots
             expected_slots: list[ExpectedSlot] = []
             if is_python:
-                stmts = safe_normalize_python_snippet(canonical_snippet)
-                if stmts is not None:
-                    d_idx = 0
-                    for stmt in stmts:
-                        if isinstance(stmt, ast.Import):
-                            for alias in stmt.names:
-                                expected_slots.append(
-                                    ExpectedSlot(
-                                        declaration_index=d_idx,
-                                        target_raw=alias.name,
-                                        symbol_name=None,
-                                        dependency_type="import",
+                fast_slots = _fast_parse_simple_python_from_import(canonical_snippet)
+                if fast_slots is not None:
+                    expected_slots = fast_slots
+                else:
+                    stmts = safe_normalize_python_snippet(canonical_snippet)
+                    if stmts is not None:
+                        d_idx = 0
+                        for stmt in stmts:
+                            if isinstance(stmt, ast.Import):
+                                for alias in stmt.names:
+                                    expected_slots.append(
+                                        ExpectedSlot(
+                                            declaration_index=d_idx,
+                                            target_raw=alias.name,
+                                            symbol_name=None,
+                                            dependency_type="import",
+                                        )
                                     )
-                                )
-                            d_idx += 1
-                        elif isinstance(stmt, ast.ImportFrom):
-                            for alias in stmt.names:
-                                expected_slots.append(
-                                    ExpectedSlot(
-                                        declaration_index=d_idx,
-                                        target_raw=stmt.module or "",
-                                        symbol_name=alias.name,
-                                        dependency_type=(
-                                            "future"
-                                            if stmt.module == "__future__"
-                                            else "import_from"
-                                        ),
+                                d_idx += 1
+                            elif isinstance(stmt, ast.ImportFrom):
+                                for alias in stmt.names:
+                                    expected_slots.append(
+                                        ExpectedSlot(
+                                            declaration_index=d_idx,
+                                            target_raw=stmt.module or "",
+                                            symbol_name=alias.name,
+                                            dependency_type=(
+                                                "future"
+                                                if stmt.module == "__future__"
+                                                else "import_from"
+                                            ),
+                                        )
                                     )
-                                )
-                            d_idx += 1
+                                d_idx += 1
             elif is_js_ts:
                 expected_slots = parse_js_ts_snippet(canonical_snippet, source_file)
 
@@ -781,10 +815,17 @@ class DependencyGraph:
                     decl_uid = f"fallback:{edge.edge_id}"
                     declaration_map[edge.edge_id] = decl_uid
 
-            # Populate aggregation buckets
+            # Populate aggregation buckets (cache ORM attributes in locals)
             for edge, ev, _ in group_items:
-                decl_uid = declaration_map[edge.edge_id]
+                edge_id = edge.edge_id
+                decl_uid = declaration_map[edge_id]
                 resolution = edge.resolution_status
+                target_raw = edge.target_raw
+                symbol_name = edge.symbol_name
+                dep_type = edge.dependency_type
+                is_type_only = edge.is_type_only
+                ev_start = ev.start_line
+                ev_end = ev.end_line
 
                 if resolution == "RESOLVED_INTERNAL" and edge.resolved_target_file:
                     target_key = edge.resolved_target_file
@@ -792,19 +833,19 @@ class DependencyGraph:
                     self.forward_adj[source_file].add(target_key)
                     self.reverse_adj[target_key].add(source_file)
                 elif resolution == "RESOLVED_THIRD_PARTY":
-                    target_key = edge.target_raw or "external"
+                    target_key = target_raw or "external"
                     target_type = "external"
                     self.external_deps_by_file[source_file].add(target_key)
                 else:
-                    target_key = edge.target_raw or "unresolved"
+                    target_key = target_raw or "unresolved"
                     target_type = "external"
                     self.unresolved_items.append(
                         UnresolvedDiagnosticItem(
                             source_file=source_file,
-                            target_raw=edge.target_raw,
+                            target_raw=target_raw,
                             import_statement=ev.raw_snippet.strip(),
-                            start_line=ev.start_line,
-                            end_line=ev.end_line,
+                            start_line=ev_start,
+                            end_line=ev_end,
                             resolution_status=resolution,
                         )
                     )
@@ -812,40 +853,45 @@ class DependencyGraph:
                 b = buckets[(source_file, target_key, target_type)]
                 b["declarations"].add(decl_uid)
                 b["symbol_occurrences"] += 1
-                if edge.symbol_name:
-                    b["distinct_symbols"].add(edge.symbol_name)
-                b["dependency_types"].add(edge.dependency_type)
-                b["is_type_only_list"].append(edge.is_type_only)
+                if symbol_name:
+                    b["distinct_symbols"].add(symbol_name)
+                b["dependency_types"].add(dep_type)
+                b["is_type_only_list"].append(is_type_only)
                 b["resolution_status"] = resolution
                 b["evidence_spans"].add(
                     EvidenceSpan(
-                        start_line=ev.start_line,
-                        end_line=ev.end_line,
+                        start_line=ev_start,
+                        end_line=ev_end,
                         evidence_id=str(ev.id),
                     )
                 )
 
         # Build AggregatedFileEdge objects
         for (src, tgt, ttype), data in buckets.items():
-            statement_count = len(data["declarations"])
+            decls = data["declarations"]
+            syms = data["distinct_symbols"]
+            dtypes = data["dependency_types"]
+            spans = data["evidence_spans"]
+            is_type_list = data["is_type_only_list"]
+            statement_count = len(decls)
             agg_edge = AggregatedFileEdge(
                 source_file=src,
                 target=tgt,
                 target_type=ttype,
                 statement_count=statement_count,
                 imported_symbol_count=data["symbol_occurrences"],
-                distinct_symbol_count=len(data["distinct_symbols"]),
-                symbols=tuple(sorted(data["distinct_symbols"])),
-                dependency_types=tuple(sorted(data["dependency_types"])),
-                is_type_only=(
-                    all(data["is_type_only_list"]) if data["is_type_only_list"] else False
-                ),
+                distinct_symbol_count=len(syms),
+                symbols=tuple(syms) if len(syms) <= 1 else tuple(sorted(syms)),
+                dependency_types=tuple(dtypes) if len(dtypes) <= 1 else tuple(sorted(dtypes)),
+                is_type_only=(all(is_type_list) if is_type_list else False),
                 resolution_status=data["resolution_status"],
                 weight=statement_count,
-                evidence_spans=tuple(
-                    sorted(data["evidence_spans"], key=lambda s: (s.start_line, s.end_line))
+                evidence_spans=(
+                    tuple(spans)
+                    if len(spans) <= 1
+                    else tuple(sorted(spans, key=lambda s: (s.start_line, s.end_line)))
                 ),
-                declaration_uids=tuple(sorted(data["declarations"])),
+                declaration_uids=tuple(decls) if len(decls) <= 1 else tuple(sorted(decls)),
             )
             self.aggregated_edges.append(agg_edge)
 

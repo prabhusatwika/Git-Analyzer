@@ -1,7 +1,12 @@
 "use server";
 
 import { requireAuth } from "@/lib/auth/session";
-import { askRepositoryAI, disconnectRepository, type ChatResponse } from "@/lib/api/chat";
+import {
+  askRepositoryAI,
+  disconnectRepository,
+  type ChatResponse,
+  type ChatTurn,
+} from "@/lib/api/chat";
 import { BackendApiError } from "@/lib/api/types";
 
 export type ChatActionResult =
@@ -12,6 +17,8 @@ export async function askRepositoryAIAction(params: {
   repositoryName: string;
   question: string;
   repositoryId?: string;
+  conversationId?: string;
+  history?: ChatTurn[];
 }): Promise<ChatActionResult> {
   try {
     const user = await requireAuth();
@@ -19,7 +26,11 @@ export async function askRepositoryAIAction(params: {
       user,
       params.repositoryName,
       params.question,
-      params.repositoryId
+      params.repositoryId,
+      {
+        conversationId: params.conversationId,
+        history: params.history,
+      },
     );
     return { success: true, data };
   } catch (error) {

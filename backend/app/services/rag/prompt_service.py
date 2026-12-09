@@ -1052,41 +1052,78 @@ Grounding rules:
             parameters_instructions = (
                 "Answer only which model input features and target variable are passed to "
                 "the prediction model. Name the values used for X and y exactly as shown "
-                "in the supplied code, with inline citations. If the context does not "
-                "establish either value, say so. Do not list API/request parameters, "
-                "generic function arguments, environment settings, hyperparameters, or "
-                "model outputs unless the question asks for them."
+                "in the supplied code, with inline citations.\n"
+                "- Use ONLY the exact `Cite As:` handle shown in the code block header or "
+                "VERIFIED CODE FACTS (e.g. `[backend/app/services/prediction.py:L41-L84]`); "
+                "NEVER invent or guess sub-line numbers.\n"
+                "- Present the input features (X) as a clean numbered list with clear names, "
+                "exact code identifiers in backticks, and the exact citation handle on the "
+                "section intro or each item (never repeat `Cite As:` after `[...]`).\n"
+                "- Present the target variable (y / output) clearly on its own line, "
+                "explaining what it represents from the code (e.g., next-day closing price "
+                "when `shift(-1)` is applied to close) with its exact citation handle.\n"
+                "- Only state that a value is not established if X or y is genuinely missing "
+                "from the context; do not add a 'does not establish' disclaimer when you just "
+                "listed them.\n"
+                "- Do not list API/request parameters, generic function arguments, environment "
+                "settings, or other values unless the question asks for them."
             )
         elif normalized_intent == "parameters":
-            if has_ml:
+            from app.services.rag.api_parameter_extractor import classify_parameter_query_scope
+
+            param_scope = classify_parameter_query_scope(question)
+            if param_scope == "api":
                 parameters_instructions = (
-                    "Identify actual parameters and inputs visible in context.\n\n"
-                    "Group into relevant categories (omit any category with no evidence):\n"
-                    "- API / request parameters\n"
-                    "- Function arguments\n"
-                    "- Configuration / environment values\n"
-                    "- Machine-learning model input features\n"
-                    "- Hyperparameters\n"
-                    "- Model outputs\n\n"
+                    "Identify ONLY actual HTTP/API request parameters accepted by endpoints "
+                    "and request schemas visible in context.\n\n"
+                    "Organize by endpoint or schema (omit empty groups):\n"
+                    "- API / HTTP Request Parameters (path, query, request body / Pydantic schema fields, header)\n"
+                    "- `Depends()` Dependency Injections (list separately ONLY as internal dependencies, NOT API inputs)\n\n"
                     "Rules:\n"
-                    "- State each item's name, purpose, defaults/constraints if explicitly "
-                    "shown, and inline citation.\n"
-                    "- Do not confuse API/request parameters with machine-learning model "
-                    "input features.\n"
+                    "- State each parameter's name, location (path/query/body/header), type, "
+                    "required/optional status, defaults/constraints if explicitly shown, and inline citation.\n"
+                    "- Never classify FastAPI `Depends()` providers, internal helper arguments, "
+                    "configuration/environment variables, ML hyperparameters, or return values as API request parameters.\n"
                     "- Never invent undocumented defaults or parameters."
                 )
-            else:
+            elif param_scope == "ml":
                 parameters_instructions = (
-                    "Identify actual parameters and configuration inputs visible in context.\n\n"
-                    "Organize concisely into relevant groups supported by evidence "
-                    "(omit any empty group):\n"
-                    "- Configuration / environment parameters\n"
-                    "- API / request inputs or schema fields\n"
-                    "- Function / method arguments\n\n"
+                    "Identify ONLY machine-learning model input features, hyperparameters, and "
+                    "(if asked or evidenced) target/outputs visible in context.\n\n"
+                    "Keep strictly separated (omit any category with no evidence or not relevant):\n"
+                    "- Machine-learning model input features\n"
+                    "- Hyperparameters\n"
+                    "- Model outputs / target variable\n\n"
                     "Rules:\n"
-                    "- State each item's name, purpose, and defaults/constraints only where "
-                    "explicitly shown.\n"
-                    "- Attach exact inline citations (`Cite As:` handles) to each item.\n"
+                    "- State exact feature names, hyperparameter values, and inline citations.\n"
+                    "- Do not mix API/HTTP request parameters, `Depends()` injections, or "
+                    "unrelated internal function arguments with ML inputs or hyperparameters.\n"
+                    "- Never invent undocumented metrics, splits, or hyperparameters."
+                )
+            else:
+                ml_categories = (
+                    "- Machine-learning model input features\n"
+                    "- Hyperparameters\n"
+                    if has_ml
+                    else ""
+                )
+                parameters_instructions = (
+                    "Identify actual parameters and inputs visible in context, keeping each "
+                    "layer strictly separated.\n\n"
+                    "Include ONLY categories supported by source evidence (omit any empty category):\n"
+                    "- API / HTTP Request Parameters (path, query, body/schema fields, header)\n"
+                    "- `Depends()` Dependency Injections (internal FastAPI wiring, NOT API request inputs)\n"
+                    "- Configuration / Environment Variables\n"
+                    f"{ml_categories}"
+                    "- Internal Function Arguments (non-route helper/service parameters)\n"
+                    "- Outputs / Return Values (only if needed to distinguish from inputs)\n\n"
+                    "Rules:\n"
+                    "- State each item's name, purpose, defaults/constraints only where explicitly shown, "
+                    "and attach an exact inline citation.\n"
+                    "- Never classify `Depends()` dependency injections, configuration settings, "
+                    "or return values as API request parameters.\n"
+                    "- Do not confuse API/HTTP request parameters with internal function arguments "
+                    "or ML model input features.\n"
                     "- Never invent undocumented defaults or parameters."
                 )
         else:
@@ -1471,7 +1508,9 @@ Grounding rules:
             "causes from code (e.g., missing declared dependency vs actual `import`, mock "
             "data source, error handler) and label unverified hypotheses as `[INFERENCE]`.\n"
             "- Suggested Fix (`[PROPOSED]`): Practical fix anchored strictly to symbols, "
-            "settings, and files present in context."
+            "settings, and files present in context.\n"
+            "- Copy ONLY the exact `Cite As:` handle shown in the code block header "
+            "(e.g. `[path:L1-L40]`); never omit line numbers or invent line ranges."
         )
 
         return self._assemble_prompt(

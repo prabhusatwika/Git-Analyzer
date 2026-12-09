@@ -4,8 +4,11 @@ from unittest.mock import MagicMock
 import chromadb
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.auth import create_user_identity_assertion
+from app.core.config import settings
 from app.core.database import Base, get_db
 from app.main import app
 from app.schemas.github_repository import RepositoryResponse
@@ -568,32 +571,61 @@ def test_repositories_api_creates_serves_and_deletes_profile(tmp_path, monkeypat
     monkeypatch.setattr(repo_api, "current_repository_service", test_current_repo)
     monkeypatch.setattr(repo_api, "indexing_service", test_indexing)
 
+    internal_secret = "test-profile-internal-secret"
+    assertion_secret = "test-profile-assertion-secret"
+    monkeypatch.setattr(settings, "INTERNAL_API_SECRET", internal_secret)
+    monkeypatch.setattr(settings, "USER_IDENTITY_ASSERTION_SECRET", assertion_secret)
     monkeypatch.setattr("app.main.init_db", lambda: None)
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
-    app.dependency_overrides[get_db] = lambda: iter([])
+    db = session_local()
+
+    def override_get_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    auth_headers = {
+        "Authorization": f"Bearer {internal_secret}",
+        "X-User-Identity-Assertion": create_user_identity_assertion(
+            "demo-profile-user",
+            username="acme",
+            secret=assertion_secret,
+        ),
+    }
 
     try:
         with TestClient(app) as api_client:
             post_res = api_client.post(
                 "/api/v1/repositories/public",
                 json={"url": "https://github.com/acme/demo-api"},
+                headers=auth_headers,
             )
             assert post_res.status_code == 200
             body = post_res.json()
             assert body["indexing"]["repository_id"] == "acme/demo-api"
 
-            get_profile_res = api_client.get("/api/v1/repositories/current/profile")
+            get_profile_res = api_client.get(
+                "/api/v1/repositories/current/profile",
+                headers=auth_headers,
+            )
             assert get_profile_res.status_code == 200
             prof_json = get_profile_res.json()
             assert prof_json["repository_id"] == "acme/demo-api"
             assert prof_json["frameworks"][0]["name"] == "FastAPI"
 
-            del_res = api_client.delete("/api/v1/repositories/current")
+            del_res = api_client.delete(
+                "/api/v1/repositories/current",
+                headers=auth_headers,
+            )
             assert del_res.status_code == 200
             assert del_res.json()["success"] is True
             repo_api.clone_service.delete_repository.assert_called_once_with(
@@ -602,12 +634,17 @@ def test_repositories_api_creates_serves_and_deletes_profile(tmp_path, monkeypat
             )
 
             assert test_indexing.get_repository_profile("acme/demo-api") is None
-            get_after_del = api_client.get("/api/v1/repositories/current/profile")
+            get_after_del = api_client.get(
+                "/api/v1/repositories/current/profile",
+                headers=auth_headers,
+            )
             assert get_after_del.status_code == 200
             assert get_after_del.json() is None
     finally:
         app.dependency_overrides.clear()
+        db.close()
         Base.metadata.drop_all(bind=engine)
+        engine.dispose()
 
 
 def test_large_repo_safety_limits_and_lazy_new_fallback(tmp_path, monkeypatch):

@@ -2257,7 +2257,7 @@ def test_tilde_fence_allows_tilde_in_info_string():
     assert clean_empty_and_duplicate_markdown_headings(cleaned) == cleaned
 
 
-def test_verified_heading_with_indeterminate_valid_citation_preserves_answer():
+def test_verified_heading_with_indeterminate_valid_citation_is_downgraded():
     packed = _make_packed(
         [
             _unit(
@@ -2280,7 +2280,10 @@ def test_verified_heading_with_indeterminate_valid_citation_preserves_answer():
     assert res.indeterminate_citations == ("[src/overview.md:L1-L20]",)
 
     cleaned = apply_citation_verification(answer, res)
-    assert cleaned == answer
+    assert cleaned == (
+        "### Unverified\n"
+        "Unverified: The architecture provides a robust infrastructure for services [src/overview.md:L1-L20]."
+    )
     assert "Unable to verify" not in cleaned
     assert resolve_aligned_sources(res, packed) == [
         {"file_path": "src/overview.md", "language": "markdown"}
@@ -2434,3 +2437,428 @@ def test_mixed_supported_indeterminate_unsupported_and_invalid_citations():
     assert "src/ghost.py" not in source_paths
     # Status of indeterminate citation was never upgraded to supported
     assert "[src/overview.md:L1-L10]" not in res.supported_citations
+
+
+
+def test_partial_valid_and_invalid_citation_strips_inline_verified_prefix():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            )
+        ]
+    )
+    answer = (
+        "- **VERIFIED**: `verify_token` validates tokens [src/auth.py:L1-L15].\n"
+        "- **VERIFIED**: `load_secret` reads vault keys [src/missing.py:L1-L5]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert res.valid_citation_count == 1
+    assert res.invalid_citation_count == 1
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "- **VERIFIED**: `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "[src/missing.py:L1-L5]" not in cleaned
+    assert "- Unverified: `load_secret` reads vault keys." in cleaned
+    assert "VERIFIED**: `load_secret`" not in cleaned
+
+
+def test_unsupported_claim_with_cite_as_syntax_downgrades_and_strips_verified():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "**VERIFIED**: `verify_token` validates tokens (Cite As: [src/auth.py:L1-L15]).\n"
+        "**VERIFIED**: `missing_fn` computes risk (Cite As: [src/risk.py:L1-L10])."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/risk.py:L1-L10]" in res.unsupported_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "**VERIFIED**: `verify_token` validates tokens (Cite As: [src/auth.py:L1-L15])." in cleaned
+    assert "[src/risk.py:L1-L10]" not in cleaned
+    assert "Unverified: `missing_fn` computes risk." in cleaned
+    assert "VERIFIED**: `missing_fn`" not in cleaned
+
+
+def test_uncited_claims_under_verified_heading_are_downgraded():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            )
+        ]
+    )
+    mixed_answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15].\n"
+        "- Redis caches all user sessions for 24 hours."
+    )
+    res_mixed = verify_citations(mixed_answer, packed, repository_id="acme/repo")
+    cleaned_mixed = apply_citation_verification(mixed_answer, res_mixed)
+    assert "## VERIFIED" in cleaned_mixed
+    assert "- `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned_mixed
+    assert "- Unverified: Redis caches all user sessions for 24 hours." in cleaned_mixed
+
+    uncited_only_answer = (
+        "## VERIFIED\n"
+        "- Redis caches all user sessions for 24 hours."
+    )
+    res_uncited = verify_citations(uncited_only_answer, packed, repository_id="acme/repo")
+    cleaned_uncited = apply_citation_verification(uncited_only_answer, res_uncited)
+    assert "## VERIFIED" not in cleaned_uncited
+    assert "## Unverified" in cleaned_uncited
+    assert "- Unverified: Redis caches all user sessions for 24 hours." in cleaned_uncited
+
+
+def test_claim_with_multiple_citations_one_supported_and_one_invalid_preserves_claim():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            )
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15] [src/ghost.py:L1-L5]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/ghost.py:L1-L5]" in res.invalid_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "## VERIFIED" in cleaned
+    assert "[src/ghost.py:L1-L5]" not in cleaned
+    assert "- `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "Unverified: `verify_token`" not in cleaned
+
+
+def test_answer_with_only_supported_claims_is_preserved_verbatim():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15].\n"
+        "- **VERIFIED**: `compute_risk` returns a score [src/risk.py:L1-L10].\n"
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert res.status == CitationValiditySummaryStatus.VALID
+    assert len(res.supported_citations) == 2
+    assert res.unsupported_citations == ()
+    assert res.indeterminate_citations == ()
+
+    assert apply_citation_verification(answer, res) == answer
+
+
+def test_answer_with_only_unsupported_claims_is_rejected_or_downgraded():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            )
+        ]
+    )
+    verified_answer = (
+        "## VERIFIED\n"
+        "- `nonexistent_fn` computes risk [src/risk.py:L1-L10]."
+    )
+    res_ver = verify_citations(verified_answer, packed, repository_id="acme/repo")
+    assert apply_citation_verification(verified_answer, res_ver) == (
+        "Unable to verify the cited references against the supplied repository context."
+    )
+
+    plain_answer = "- `nonexistent_fn` computes risk [src/risk.py:L1-L10]."
+    res_plain = verify_citations(plain_answer, packed, repository_id="acme/repo")
+    cleaned_plain = apply_citation_verification(plain_answer, res_plain)
+    assert "- Unverified: `nonexistent_fn` computes risk." in cleaned_plain
+    assert "[src/risk.py:L1-L10]" not in cleaned_plain
+
+
+def test_multiple_bullets_under_verified_heading_mixed_outcomes():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/overview.md",
+                1,
+                10,
+                content="# Overview\nCore module.",
+                language="markdown",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "### VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15].\n"
+        "- The overview describes the core setup [src/overview.md:L1-L10].\n"
+        "- `missing_metric` computes risk [src/risk.py:L1-L10].\n"
+        "- `ghost_fn` loads secrets [src/ghost.py:L1-L5].\n"
+        "- Rate limiting defaults to 100 requests per minute."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    cleaned = apply_citation_verification(answer, res)
+
+    assert "### VERIFIED" in cleaned
+    assert "- `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "- Unverified: The overview describes the core setup [src/overview.md:L1-L10]." in cleaned
+    assert "- Unverified: `missing_metric` computes risk." in cleaned
+    assert "- Unverified: `ghost_fn` loads secrets." in cleaned
+    assert "- Unverified: Rate limiting defaults to 100 requests per minute." in cleaned
+
+
+
+def test_same_line_supported_and_invalid_cited_claim_downgrades_only_invalid_claim():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            )
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15]. "
+        "**VERIFIED**: `load_secret` reads vault [src/missing.py:L1-L5]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/missing.py:L1-L5]" in res.invalid_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "## VERIFIED" in cleaned
+    assert "`verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "[src/missing.py:L1-L5]" not in cleaned
+    assert "Unverified: `load_secret` reads vault." in cleaned
+    assert "**VERIFIED**: `load_secret`" not in cleaned
+
+
+def test_same_line_supported_and_indeterminate_claim_downgrades_only_indeterminate():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/overview.md",
+                1,
+                10,
+                content="# Overview\nCore module.",
+                language="markdown",
+            ),
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15]. "
+        "The overview describes the core setup [src/overview.md:L1-L10]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/overview.md:L1-L10]" in res.indeterminate_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "## VERIFIED" in cleaned
+    assert "- `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "Unverified: The overview describes the core setup [src/overview.md:L1-L10]." in cleaned
+    assert "Unverified: `verify_token`" not in cleaned
+
+
+def test_same_line_two_supported_claims_are_preserved_verbatim():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15]. "
+        "`compute_risk` returns a score [src/risk.py:L1-L10]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert len(res.supported_citations) == 2
+    assert res.unsupported_citations == ()
+    assert res.indeterminate_citations == ()
+
+    assert apply_citation_verification(answer, res) == answer
+
+
+def test_same_line_supported_and_unsupported_claim_downgrades_only_unsupported():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens [src/auth.py:L1-L15]. "
+        "`missing_metric` computes risk [src/risk.py:L1-L10]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/risk.py:L1-L10]" in res.unsupported_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "## VERIFIED" in cleaned
+    assert "- `verify_token` validates tokens [src/auth.py:L1-L15]." in cleaned
+    assert "Unverified: `missing_metric` computes risk." in cleaned
+    assert "Unverified: `verify_token`" not in cleaned
+
+
+def test_same_line_comma_semicolon_and_cite_as_separators_on_mixed_claims():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            ),
+            _unit(
+                "src/risk.py",
+                1,
+                10,
+                content="def compute_risk(): return 0.5",
+                symbol_name="compute_risk",
+            ),
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens (Cite As: [src/auth.py:L1-L15]). "
+        "**VERIFIED**: `missing_metric` computes risk (Cite As: [src/risk.py:L1-L10]); "
+        "`ghost_helper` caches keys [src/ghost.py:L1-L5]."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    cleaned = apply_citation_verification(answer, res)
+
+    assert "## VERIFIED" in cleaned
+    assert "`verify_token` validates tokens (Cite As: [src/auth.py:L1-L15])." in cleaned
+    assert "Unverified: `missing_metric` computes risk;" in cleaned
+    assert "Unverified: `ghost_helper` caches keys." in cleaned
+    assert "**VERIFIED**: `missing_metric`" not in cleaned
+    assert "[src/risk.py:L1-L10]" not in cleaned
+    assert "[src/ghost.py:L1-L5]" not in cleaned
+
+
+def test_shared_multi_citation_with_invalid_second_handle_does_not_downgrade_claim():
+    packed = _make_packed(
+        [
+            _unit(
+                "src/auth.py",
+                1,
+                15,
+                content="def verify_token(): return True",
+                symbol_name="verify_token",
+            )
+        ]
+    )
+    answer = (
+        "## VERIFIED\n"
+        "- `verify_token` validates tokens (Cite As: [src/auth.py:L1-L15], [src/ghost.py:L1-L5])."
+    )
+    res = verify_citations(answer, packed, repository_id="acme/repo")
+    assert "[src/auth.py:L1-L15]" in res.supported_citations
+    assert "[src/ghost.py:L1-L5]" in res.invalid_citations
+
+    cleaned = apply_citation_verification(answer, res)
+    assert "## VERIFIED" in cleaned
+    assert "[src/ghost.py:L1-L5]" not in cleaned
+    assert "`verify_token` validates tokens (Cite As: [src/auth.py:L1-L15])." in cleaned
+    assert "Unverified: `verify_token`" not in cleaned

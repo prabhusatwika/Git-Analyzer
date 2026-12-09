@@ -663,7 +663,7 @@ def test_multi_tenant_architecture_rag_isolation(db_session: Session):
 # ---------------------------------------------------------------------------
 def test_rag_service_architecture_awareness_e2e(db_session: Session, monkeypatch):
     """Verify RAGService.ask executes architecture retrieval and returns metadata."""
-    _, repo = _create_user_and_analyzed_repo(
+    owner, repo = _create_user_and_analyzed_repo(
         db_session, username="dave", repo_name="dave-service"
     )
 
@@ -674,7 +674,7 @@ def test_rag_service_architecture_awareness_e2e(db_session: Session, monkeypatch
         "metadatas": [
             [
                 {
-                    "repository_id": str(repo.id),
+                    "repository_id": repo.full_name,
                     "file_path": "backend/app/api/v1/auth.py",
                     "repository": "dave-service",
                     "language": "python",
@@ -696,12 +696,13 @@ def test_rag_service_architecture_awareness_e2e(db_session: Session, monkeypatch
         )
     )
 
-    query = "What API endpoints exist and how does login work?"
+    query = "Explain the system architecture and how does login work?"
     res = rag_svc.ask(
         repository_name=repo.name,
         question=query,
-        repository_id=str(repo.id),
+        repository_id=repo.full_name,
         connected_repo=repo,
+        authenticated_user_id=owner.id,
         db=db_session,
     )
 
@@ -734,8 +735,28 @@ def test_api_service_without_direct_call_evidence_returns_qualified_answer(
     entities: list[ArchitectureEntity],
     expected_phrase: str,
 ):
-    repository_id = uuid.uuid4()
-    repository = SimpleNamespace(id=repository_id, name="orders", full_name="owner/orders")
+    user = User(
+        github_user_id=f"gh-orders-{uuid.uuid4().hex[:8]}",
+        github_username="owner",
+        email="owner@example.com",
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    repository = ConnectedRepository(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        github_repo_id=7701,
+        name="orders",
+        full_name="owner/orders",
+        default_branch="main",
+        html_url="https://github.com/owner/orders",
+        is_active=True,
+    )
+    db_session.add(repository)
+    db_session.commit()
+    db_session.refresh(repository)
     search = MagicMock()
     search.list_indexed_files.return_value = ["README.md"]
     rag_service = RAGService(search_service=search, profile_service=MagicMock())
@@ -753,9 +774,10 @@ def test_api_service_without_direct_call_evidence_returns_qualified_answer(
 
     result = rag_service.ask(
         repository_name="orders",
-        repository_id=str(repository_id),
+        repository_id=repository.full_name,
         question="Which service handles POST /api/orders?",
         connected_repo=repository,
+        authenticated_user_id=user.id,
         db=db_session,
     )
 
@@ -769,8 +791,28 @@ def test_api_service_without_direct_call_evidence_returns_qualified_answer(
 def test_api_service_rag_targets_discovered_route_and_service_files_with_repository_id(
     db_session: Session,
 ):
-    repository_id = uuid.uuid4()
-    repository = SimpleNamespace(id=repository_id, name="orders", full_name="owner/orders")
+    user = User(
+        github_user_id=f"gh-orders-{uuid.uuid4().hex[:8]}",
+        github_username="owner",
+        email="owner@example.com",
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+
+    repository = ConnectedRepository(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        github_repo_id=7702,
+        name="orders",
+        full_name="owner/orders",
+        default_branch="main",
+        html_url="https://github.com/owner/orders",
+        is_active=True,
+    )
+    db_session.add(repository)
+    db_session.commit()
+    db_session.refresh(repository)
     route_path = "backend/routes/orders.py"
     service_path = "backend/services/order_service.py"
     route_entity = ArchitectureEntity(
@@ -796,14 +838,14 @@ def test_api_service_rag_targets_discovered_route_and_service_files_with_reposit
         ]],
         "metadatas": [[
             {
-                "repository_id": str(repository_id),
+                "repository_id": repository.full_name,
                 "file_path": route_path,
                 "language": "python",
                 "start_line": 10,
                 "end_line": 16,
             },
             {
-                "repository_id": str(repository_id),
+                "repository_id": repository.full_name,
                 "file_path": service_path,
                 "language": "python",
                 "start_line": 1,
@@ -836,15 +878,21 @@ def test_api_service_rag_targets_discovered_route_and_service_files_with_reposit
         repository_name="orders",
         question="Which service handles POST /api/orders?",
         connected_repo=repository,
+        authenticated_user_id=user.id,
         db=db_session,
     )
 
-    search.retrieve_by_files_payload.assert_called_once()
-    args, kwargs = search.retrieve_by_files_payload.call_args
-    assert args[0] == "orders"
-    assert args[1] == [route_path, service_path]
-    assert kwargs["repository_id"] == str(repository_id)
-    assert search.search.call_args.kwargs["repository_id"] == str(repository_id)
+    search.retrieve_by_files_payload.assert_any_call(
+        "orders",
+        [route_path, service_path],
+        max_results=12,
+        repository_id=repository.full_name,
+    )
+    assert all(
+        call.kwargs.get("repository_id") == repository.full_name
+        for call in search.retrieve_by_files_payload.call_args_list
+    )
+    assert search.search.call_args.kwargs["repository_id"] == repository.full_name
 
 
 # ---------------------------------------------------------------------------

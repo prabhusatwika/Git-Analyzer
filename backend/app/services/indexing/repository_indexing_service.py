@@ -143,6 +143,31 @@ def _delete_stale_ids(
     return 0
 
 
+def format_chunk_for_embedding(chunk: dict[str, Any], metadata: dict[str, Any]) -> str:
+    """
+    Build a transient metadata-enriched text for dense embedding generation
+    without altering the raw `document` stored in ChromaDB (preserving exact
+    line numbers and citation verification).
+    """
+    content = str(chunk.get("content") or "")
+    parts: list[str] = []
+    file_path = str(metadata.get("file_path") or "").strip()
+    if file_path:
+        parts.append(f"File: {file_path}")
+    language = str(metadata.get("language") or "").strip()
+    if language:
+        parts.append(f"Language: {language}")
+    chunk_type = str(metadata.get("chunk_type") or "").strip()
+    if chunk_type:
+        parts.append(f"Type: {chunk_type}")
+    symbol_name = str(metadata.get("symbol_name") or "").strip()
+    if symbol_name:
+        parts.append(f"Symbol: {symbol_name}")
+    if not parts:
+        return content
+    return f"{' | '.join(parts)}\n{content}"
+
+
 def persist_chunks_in_batches(
     *,
     chunks: list[dict],
@@ -172,11 +197,14 @@ def persist_chunks_in_batches(
         ids = [str(chunk["id"]) for chunk in batch]
         docs = [chunk["content"] for chunk in batch]
         metadatas = [ChunkService.build_chroma_metadata(chunk, repository_name) for chunk in batch]
+        embedding_texts = [
+            format_chunk_for_embedding(chunk, meta) for chunk, meta in zip(batch, metadatas)
+        ]
 
         try:
             embeddings = _generate_batch_vectors(
                 embedding_model,
-                docs,
+                embedding_texts,
                 embedding_batch_size,
             )
             _upsert_vector_batch(

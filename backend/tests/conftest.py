@@ -154,7 +154,17 @@ def _install_storage_path_isolation():
 
     profile_init = RepositoryProfileService.__init__
     def isolated_profile_init(self, storage_dir=None, *args, **kwargs):
-        target = TEST_STORAGE_ROOT / "profiles" if storage_dir is None else Path(storage_dir)
+        from app.core.config import settings
+
+        if storage_dir is None:
+            configured = Path(settings.PROFILE_STORAGE_DIR)
+            target = (
+                configured
+                if _is_within_test_root(configured)
+                else TEST_STORAGE_ROOT / "profiles"
+            )
+        else:
+            target = Path(storage_dir)
         if not _is_within_test_root(target):
             raise PermissionError(f"Profile test path is outside the isolated root: {target}")
         profile_init(self, target, *args, **kwargs)

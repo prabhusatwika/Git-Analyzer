@@ -10,6 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.auth import create_user_identity_assertion
 from app.core.config import settings
 from app.core.database import Base, get_db
 from app.main import app
@@ -25,6 +26,32 @@ sqlite_engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=sqlite_engine)
+
+
+def _auth_headers(
+    github_user_id: str,
+    username: str = "",
+    email: str | None = None,
+    extra: dict[str, str] | None = None,
+) -> dict[str, str]:
+    assertion = create_user_identity_assertion(
+        github_user_id=github_user_id,
+        username=username,
+        email=email,
+        secret="test-assertion-secret",
+    )
+    headers = {
+        "Authorization": "Bearer test-internal-secret",
+        "X-User-Identity-Assertion": assertion,
+        "X-GitHub-User-Id": github_user_id,
+    }
+    if username:
+        headers["X-GitHub-Username"] = username
+    if email:
+        headers["X-GitHub-Email"] = email
+    if extra:
+        headers.update(extra)
+    return headers
 
 
 @pytest.fixture
@@ -236,12 +263,12 @@ def test_api_connect_private_repository_endpoint(private_repo_env, monkeypatch):
     monkeypatch.setattr(repo_api, "clone_service", fake_clone)
     monkeypatch.setattr(repo_api, "indexing_service", fake_indexing)
 
-    headers = {
-        "X-GitHub-User-Id": "user_priv_1",
-        "X-GitHub-Username": "carol",
-        "X-GitHub-Email": "carol@example.com",
-        "X-GitHub-Access-Token": "ghp_carolOAuthToken",
-    }
+    headers = _auth_headers(
+        github_user_id="user_priv_1",
+        username="carol",
+        email="carol@example.com",
+        extra={"X-GitHub-Access-Token": "ghp_carolOAuthToken"},
+    )
 
     resp = client.post(
         "/api/v1/repositories/public",
@@ -325,10 +352,11 @@ def test_private_repository_chat_multi_user_isolation(private_repo_env, monkeypa
     monkeypatch.setattr(chat_api, "rag_service", fake_rag)
 
     # 1. Dave queries his private repository -> Allowed
-    dave_headers = {
-        "X-GitHub-User-Id": "dave_id",
-        "X-GitHub-Username": "dave",
-    }
+    dave_headers = _auth_headers(
+        github_user_id="dave_id",
+        username="dave",
+        email="dave@example.com",
+    )
     resp1 = client.post(
         "/api/v1/chat",
         json={"repository_name": "dave/private-service", "question": "What secrets are kept?"},
@@ -337,18 +365,19 @@ def test_private_repository_chat_multi_user_isolation(private_repo_env, monkeypa
     assert resp1.status_code == 200
     assert resp1.json()["answer"] == "Dave's private architecture answer."
 
-    # 2. Eve tries to query Dave's private repository -> Forbidden 403
-    eve_headers = {
-        "X-GitHub-User-Id": "eve_id",
-        "X-GitHub-Username": "eve",
-    }
+    # 2. Eve tries to query Dave's private repository -> Anti-enumeration 404
+    eve_headers = _auth_headers(
+        github_user_id="eve_id",
+        username="eve",
+        email="eve@example.com",
+    )
     resp2 = client.post(
         "/api/v1/chat",
         json={"repository_name": "dave/private-service", "question": "Show me secrets"},
         headers=eve_headers,
     )
-    assert resp2.status_code == 403
-    assert "Access denied" in resp2.json()["detail"]
+    assert resp2.status_code == 404
+    assert "No active connected repository" in resp2.json()["detail"]
 
 
 def test_one_active_repo_per_user_database_constraint(private_repo_env):
