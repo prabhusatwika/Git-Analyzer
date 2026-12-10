@@ -57,6 +57,7 @@ test("diagnostic control is development-only, click-triggered, and does not rend
   assert.match(apiClient, /isRepositoryStatusRequest/);
   assert.match(apiClient, /"repository status request"/);
   assert.match(dashboard, /process\.env\.NODE_ENV === "development"/);
-  assert.match(dashboard, /repositoryId=\{data\.connectedRepository\.id\}/);
+  assert.match(dashboard, /const connectedRepository = data\.connectedRepository/);
+  assert.match(dashboard, /repositoryId=\{connectedRepository\.id\}/);
   assert.match(dashboard, /requireAuth\(\)/);
 });

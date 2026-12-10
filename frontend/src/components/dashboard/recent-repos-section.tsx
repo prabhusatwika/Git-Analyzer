@@ -64,6 +64,7 @@ export function RecentReposSection({
             <ConnectRepoButton
               user={user}
               hasConnectedRepository={true}
+              indexingFailed={connectedRepository?.status === "failed"}
               size="sm"
               variant="default"
               className={`${buttonClassName} h-10 px-4`}

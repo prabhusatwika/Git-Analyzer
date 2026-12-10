@@ -96,15 +96,17 @@ test("parseSseEvents parses split chunks cleanly and preserves incomplete traili
   assert.strictEqual(res2.rest, "");
 });
 
-test("AiChatSection uses real /api/chat/stream without generic Thinking... or timer fake progress", async () => {
+test("AiChatSection uses real /api/chat/stream with multi-stage SSE progress and no timer fake progress", async () => {
   const src = await readFile(
     new URL("../src/components/dashboard/ai-chat-section.tsx", import.meta.url),
     "utf-8",
   );
-  assert.doesNotMatch(src, /Thinking\.\.\./);
+  assert.match(src, /progress\.stages\.map/);
+  assert.match(src, /applyProgressEvent/);
+  assert.match(src, /parseSseEvents/);
   assert.match(src, /fetch\("\/api\/chat\/stream"/);
   assert.match(src, /AbortController/);
-  assert.match(src, /Partial response \(truncated\)/);
+  assert.match(src, /message\.completion_status === "incomplete"[\s\S]*Partial response/);
   assert.match(src, /Retry/);
   assert.doesNotMatch(src, /setInterval\(/);
 });
