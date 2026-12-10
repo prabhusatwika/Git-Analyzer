@@ -1,7 +1,10 @@
 "use client";
 
+import { ArchitectureSelect } from "../architecture-select";
+
 import React, { useEffect, useState } from "react";
 import {
+  Database,
   Key,
   Link2,
   Search,
@@ -64,15 +67,13 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
         if (!isMounted) return;
 
-        if (overRes.success) setOverview(overRes.data);
-        if (relRes.success) setRelationshipsData(relRes.data);
-        if (migRes.success) setMigrationsData(migRes.data);
+        setOverview(overRes.success ? overRes.data : null);
+        setRelationshipsData(relRes.success ? relRes.data : null);
+        setMigrationsData(migRes.success ? migRes.data : null);
 
         if (modRes.success) {
           setModelsData(modRes.data);
-          if (modRes.data.models.length > 0 && !selectedModel) {
-            setSelectedModel(modRes.data.models[0]);
-          }
+          setSelectedModel((previous) => modRes.data.models.find((model) => model.model_id === previous?.model_id) ?? modRes.data.models[0] ?? null);
         } else {
           setError(modRes.error);
         }
@@ -90,19 +91,19 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
   if (loading && !modelsData) {
     return (
-      <div className="flex h-96 flex-col items-center justify-center gap-3 rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-8 text-center">
+      <div className="flex h-96 flex-col items-center justify-center gap-3 rounded-2xl border border-white/90 bg-[#FFFEFA]/80 p-8 text-center shadow-sm backdrop-blur-md">
         <RotateCw className="size-8 animate-spin text-[#52634D]" />
-        <p className="text-sm font-medium text-[#303A32]">Analyzing ORM models, tables & schema columns...</p>
+        <p className="text-sm font-medium text-[#304831]">Analyzing ORM models, tables & schema columns...</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-8 text-center">
+      <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-2xl border border-white/90 bg-[#FFFEFA]/80 p-8 text-center shadow-sm backdrop-blur-md">
         <AlertTriangle className="size-8 text-[#B94D43]" />
-        <p className="text-sm font-semibold text-[#303A32]">Failed to load database schema</p>
-        <p className="text-xs text-[#777B72]">{error}</p>
+        <p className="text-sm font-semibold text-[#304831]">Failed to load database schema</p>
+        <p className="text-xs text-[#526B50]">{error}</p>
       </div>
     );
   }
@@ -113,40 +114,49 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
   const orms = overview?.orm_frameworks ?? [];
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-5">
+      <div className="space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#657B5D]">Data architecture</p>
+        <h3 className="text-2xl font-bold tracking-tight text-[#304831]">Database Schema</h3>
+        <p className="text-sm text-[#526B50]">Explore discovered models, table structures, relationships and migrations.</p>
+      </div>
       {/* Overview Stat Cards */}
       {overview && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-3.5 shadow-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#777B72]">Database Models</span>
-            <p className="mt-1 text-xl font-bold text-[#303A32]">{overview.total_models}</p>
+          <div className="min-w-0 rounded-2xl border border-white/90 bg-gradient-to-br from-[#F7FAF3] to-[#BCD2AE] p-4 shadow-sm backdrop-blur-md transition-transform hover:-translate-y-0.5">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-[#40583E] text-white shadow-sm"><Database className="size-4" /></div>
+            <span className="text-xs font-semibold text-[#526B50]">Database Models</span>
+            <p className="mt-1 text-xl font-bold text-[#304831]">{overview.total_models}</p>
           </div>
-          <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-3.5 shadow-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#777B72]">ORMs Detected</span>
-            <p className="mt-1 text-sm font-bold text-[#8B5CF6]">
-              {orms.length > 0 ? orms.join(", ") : "Raw SQL / None"}
+          <div className="min-w-0 rounded-2xl border border-white/90 bg-gradient-to-br from-[#FFFEFA] to-[#DCE8D4] p-4 shadow-sm backdrop-blur-md transition-transform hover:-translate-y-0.5">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-[#40583E] text-white shadow-sm"><TableIcon className="size-4" /></div>
+            <span className="text-xs font-semibold text-[#526B50]">ORMs Detected</span>
+            <p className="mt-1 text-sm font-bold text-[#70568D]">
+              {orms.length > 0 ? orms.join(", ") : "None detected"}
             </p>
           </div>
-          <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-3.5 shadow-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#777B72]">Relationships</span>
-            <p className="mt-1 text-xl font-bold text-[#3B82F6]">{overview.total_relationships}</p>
+          <div className="min-w-0 rounded-2xl border border-white/90 bg-gradient-to-br from-[#F8FAF5] to-[#C8DBB9] p-4 shadow-sm backdrop-blur-md transition-transform hover:-translate-y-0.5">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-[#40583E] text-white shadow-sm"><Link2 className="size-4" /></div>
+            <span className="text-xs font-semibold text-[#526B50]">Relationships</span>
+            <p className="mt-1 text-xl font-bold text-[#47658A]">{overview.total_relationships}</p>
           </div>
-          <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-3.5 shadow-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#777B72]">Migrations Tracked</span>
-            <p className="mt-1 text-xl font-bold text-[#10B981]">{overview.total_migrations}</p>
+          <div className="min-w-0 rounded-2xl border border-white/90 bg-gradient-to-br from-[#FFFEFA] to-[#E8DDC7] p-4 shadow-sm backdrop-blur-md transition-transform hover:-translate-y-0.5">
+            <div className="mb-3 flex size-9 items-center justify-center rounded-xl bg-[#40583E] text-white shadow-sm"><History className="size-4" /></div>
+            <span className="text-xs font-semibold text-[#526B50]">Migrations Tracked</span>
+            <p className="mt-1 text-xl font-bold text-[#356B4B]">{overview.total_migrations}</p>
           </div>
         </div>
       )}
 
       {/* Sub-view Selector & Filters */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-3 shadow-xs">
-        <div className="flex items-center gap-1 rounded-lg bg-[#F4F2E9] p-1 text-xs">
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/90 bg-gradient-to-r from-[#DCE8D4]/90 via-[#F5F3EC]/90 to-[#E8DDC7]/80 p-3 shadow-sm backdrop-blur-md">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/80 bg-white/50 p-1 text-sm">
           <button
             onClick={() => setActiveSubView("models")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold transition-colors ${
               activeSubView === "models"
-                ? "bg-[#FFFEFA] text-[#303A32] shadow-xs"
-                : "text-[#777B72] hover:text-[#303A32]"
+                ? "bg-[#40583E] text-white shadow-sm"
+                : "text-[#526B50] hover:bg-white/70 hover:text-[#304831]"
             }`}
           >
             <TableIcon className="size-3.5" />
@@ -154,10 +164,10 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
           </button>
           <button
             onClick={() => setActiveSubView("relationships")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold transition-colors ${
               activeSubView === "relationships"
-                ? "bg-[#FFFEFA] text-[#303A32] shadow-xs"
-                : "text-[#777B72] hover:text-[#303A32]"
+                ? "bg-[#40583E] text-white shadow-sm"
+                : "text-[#526B50] hover:bg-white/70 hover:text-[#304831]"
             }`}
           >
             <Link2 className="size-3.5" />
@@ -165,10 +175,10 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
           </button>
           <button
             onClick={() => setActiveSubView("migrations")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-2 font-semibold transition-colors ${
               activeSubView === "migrations"
-                ? "bg-[#FFFEFA] text-[#303A32] shadow-xs"
-                : "text-[#777B72] hover:text-[#303A32]"
+                ? "bg-[#40583E] text-white shadow-sm"
+                : "text-[#526B50] hover:bg-white/70 hover:text-[#304831]"
             }`}
           >
             <History className="size-3.5" />
@@ -177,30 +187,27 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
         </div>
 
         {activeSubView === "models" && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777B72]" />
+              <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#526B50]" />
               <input
                 type="text"
                 placeholder="Search table..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-8 w-44 rounded-lg border border-[#DEDCD1] bg-white pl-8 pr-2.5 text-xs text-[#303A32] focus:border-[#52634D] focus:outline-none"
+                className="h-8 w-44 rounded-lg border border-[#DEDCD1] bg-white/80 pl-8 pr-2.5 text-xs text-[#304831] focus:border-[#52634D] focus:outline-none"
               />
             </div>
             {orms.length > 0 && (
-              <select
+              <ArchitectureSelect
+                ariaLabel="ORM framework"
                 value={selectedOrm}
-                onChange={(e) => setSelectedOrm(e.target.value)}
-                className="h-8 rounded-lg border border-[#DEDCD1] bg-white px-2 text-xs text-[#303A32] focus:border-[#52634D] focus:outline-none"
-              >
-                <option value="all">All ORMs</option>
-                {orms.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedOrm}
+                options={[
+                  { value: "all", label: "All ORMs" },
+                  ...orms.map((o) => ({ value: o, label: o })),
+                ]}
+              />
             )}
           </div>
         )}
@@ -210,39 +217,41 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
       {activeSubView === "models" && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Models List */}
-          <div className="flex max-h-[620px] flex-col rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] shadow-xs lg:col-span-5">
-            <div className="border-b border-[#DEDCD1] bg-[#F4F2E9]/70 px-4 py-3">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#303A32]">Discovered Tables</h4>
+          <div className="flex min-h-[360px] min-w-0 max-h-[620px] flex-col overflow-hidden rounded-2xl border border-white/90 bg-gradient-to-br from-[#E8F0E1]/95 to-[#C8DBB9]/90 shadow-md backdrop-blur-md lg:col-span-5">
+            <div className="bg-gradient-to-r from-[#304831] to-[#71866A] px-4 py-4 text-white">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-white"><TableIcon className="size-4" />Discovered Tables</h4>
             </div>
             <div className="flex-1 space-y-1 overflow-y-auto p-2">
               {models.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#92958A]">No database models discovered.</div>
+                <div className="p-8 text-center text-xs text-[#657B5D]"><TableIcon className="mx-auto mb-3 size-8 text-[#71866A]" /><p className="font-semibold text-[#40583E]">No matching models</p><p className="mt-2 text-sm text-[#526B50]">No database models match the current search and filters.</p></div>
               ) : (
                 models.map((mod) => {
                   const isSelected = selectedModel?.model_id === mod.model_id;
                   return (
-                    <div
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
                       key={mod.model_id}
                       onClick={() => setSelectedModel(mod)}
-                      className={`group flex cursor-pointer items-center justify-between rounded-lg p-2.5 text-xs transition-all ${
+                      className={`group flex w-full cursor-pointer items-center justify-between rounded-xl p-3 text-left text-sm transition-all focus-visible:outline-2 focus-visible:outline-[#40583E] ${
                         isSelected
-                          ? "border border-[#52634D] bg-[#E5EBCF]/40 text-[#303A32]"
-                          : "border border-transparent hover:bg-[#FAF9F5]"
+                          ? "border border-[#829B76] bg-white/95 text-[#304831] shadow-sm"
+                          : "border border-white/70 bg-white/40 hover:bg-white/80"
                       }`}
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-[#303A32]">{mod.table_name || mod.model_name}</span>
+                          <span className="font-mono font-bold text-[#304831]">{mod.table_name || mod.model_name}</span>
                           <span className="rounded bg-[#ECEAE2] px-1.5 py-0.5 font-mono text-[9px] text-[#465342]">
                             {mod.orm_framework}
                           </span>
                         </div>
-                        <p className="truncate font-mono text-[11px] text-[#777B72]">
+                        <p className="truncate font-mono text-xs text-[#526B50]">
                           Class: {mod.model_name} &bull; {mod.columns?.length ?? 0} cols
                         </p>
                       </div>
-                      <ChevronRight className="size-3.5 text-[#92958A]" />
-                    </div>
+                      <ChevronRight className="size-3.5 shrink-0 text-[#657B5D]" />
+                    </button>
                   );
                 })
               )}
@@ -250,24 +259,24 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
           </div>
 
           {/* Model Columns & Schema Details */}
-          <div className="flex max-h-[620px] flex-col rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] shadow-xs lg:col-span-7">
-            <div className="border-b border-[#DEDCD1] bg-[#F4F2E9]/70 px-5 py-3">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#303A32]">Table Schema Specification</h4>
+          <div className="flex min-h-[360px] min-w-0 max-h-[620px] flex-col overflow-hidden rounded-2xl border border-white/90 bg-[#FFFEFA]/85 shadow-md backdrop-blur-md lg:col-span-7">
+            <div className="bg-gradient-to-r from-[#C8DBB9] to-[#E8EFDF] px-5 py-4">
+              <h4 className="flex items-center gap-2 text-sm font-semibold text-[#304831]"><Database className="size-4" />Table Schema Specification</h4>
             </div>
 
             {selectedModel ? (
               <div className="flex-1 space-y-5 overflow-y-auto p-5 text-xs">
                 {/* Header */}
-                <div className="border-b border-[#DEDCD1] pb-3">
+                <div className="rounded-xl border border-[#D1DEC8] bg-gradient-to-br from-[#E1EBD7] to-[#F7F8F1] p-4">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-[#8B5CF6] px-2 py-0.5 font-mono text-[10px] font-bold text-white">
+                    <span className="rounded bg-[#70568D] px-2 py-0.5 font-mono text-xs font-bold text-white">
                       {selectedModel.orm_framework}
                     </span>
-                    <span className="font-mono text-xs text-[#777B72]">
+                    <span className="font-mono text-xs text-[#526B50]">
                       Lines {selectedModel.start_line}–{selectedModel.end_line}
                     </span>
                   </div>
-                  <h3 className="mt-2 font-mono text-base font-bold text-[#303A32]">
+                  <h3 className="mt-2 break-all font-mono text-lg font-bold text-[#304831]">
                     {selectedModel.table_name || selectedModel.model_name}
                   </h3>
                   <p className="mt-0.5 font-mono text-xs text-[#52634D]">{selectedModel.file_path}</p>
@@ -275,10 +284,10 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
                 {/* Columns Table */}
                 <div>
-                  <h5 className="mb-2 font-semibold text-[#303A32]">Columns ({selectedModel.columns?.length ?? 0})</h5>
-                  <div className="overflow-hidden rounded-lg border border-[#DEDCD1]">
-                    <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="border-b border-[#DEDCD1] bg-[#F4F2E9] text-[#777B72]">
+                  <h5 className="mb-2 font-semibold text-[#304831]">Columns ({selectedModel.columns?.length ?? 0})</h5>
+                  <div className="overflow-x-auto rounded-xl border border-[#D1DEC8]">
+                    <table className="w-full text-left font-mono text-xs">
+                      <thead className="border-b border-[#D1DEC8] bg-[#DCE8D4] text-[#40583E]">
                         <tr>
                           <th className="p-2">Name</th>
                           <th className="p-2">Type</th>
@@ -289,25 +298,25 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
                       <tbody className="divide-y divide-[#DEDCD1]">
                         {selectedModel.columns?.map((col, idx) => (
                           <tr key={idx} className="hover:bg-[#FAF9F5]">
-                            <td className="p-2 font-semibold text-[#303A32]">
+                            <td className="p-2 font-semibold text-[#304831]">
                               <div className="flex items-center gap-1.5">
                                 {col.is_primary_key && (
                                   <span title="Primary Key">
-                                    <Key className="size-3 text-[#F59E0B]" />
+                                    <Key className="size-3 text-[#94612D]" />
                                   </span>
                                 )}
                                 <span>{col.name}</span>
                               </div>
                             </td>
-                            <td className="p-2 text-[#3B82F6]">{col.data_type}</td>
-                            <td className="p-2 text-[10px]">
-                              {col.is_primary_key && <span className="mr-1 text-[#F59E0B]">PK</span>}
+                            <td className="p-2 text-[#47658A]">{col.data_type}</td>
+                            <td className="p-2 text-xs">
+                              {col.is_primary_key && <span className="mr-1 text-[#94612D]">PK</span>}
                               {!col.is_nullable && <span className="mr-1 text-[#B94D43]">NOT NULL</span>}
-                              {col.is_unique && <span className="text-[#10B981]">UNIQUE</span>}
+                              {col.is_unique && <span className="text-[#356B4B]">UNIQUE</span>}
                             </td>
-                            <td className="p-2 text-[#777B72]">
+                            <td className="p-2 text-[#526B50]">
                               {col.foreign_key_target ? (
-                                <span className="text-[#8B5CF6]">&rarr; {col.foreign_key_target}</span>
+                                <span className="text-[#70568D]">&rarr; {col.foreign_key_target}</span>
                               ) : (
                                 "—"
                               )}
@@ -321,11 +330,11 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
                 {/* Indexes & Constraints */}
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg bg-[#FAF9F5] p-3">
-                    <span className="text-[11px] font-semibold text-[#777B72]">
+                  <div className="min-w-0 break-words rounded-xl border border-white/90 bg-gradient-to-br from-[#F8FAF4] to-[#E1EBD7] p-4">
+                    <span className="text-xs font-semibold text-[#526B50]">
                       Indexes ({selectedModel.indexes?.length ?? 0})
                     </span>
-                    <ul className="mt-1 space-y-1 font-mono text-[10px] text-[#303A32]">
+                    <ul className="mt-1 space-y-1 font-mono text-xs text-[#304831]">
                       {selectedModel.indexes?.length > 0 ? (
                         selectedModel.indexes.map((idx, i) => (
                           <li key={i}>
@@ -333,16 +342,16 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
                           </li>
                         ))
                       ) : (
-                        <li className="italic text-[#92958A]">No custom indexes defined</li>
+                        <li className="italic text-[#657B5D]">No custom indexes defined</li>
                       )}
                     </ul>
                   </div>
 
-                  <div className="rounded-lg bg-[#FAF9F5] p-3">
-                    <span className="text-[11px] font-semibold text-[#777B72]">
+                  <div className="min-w-0 break-words rounded-xl border border-white/90 bg-gradient-to-br from-[#F8FAF4] to-[#E1EBD7] p-4">
+                    <span className="text-xs font-semibold text-[#526B50]">
                       Constraints ({selectedModel.constraints?.length ?? 0})
                     </span>
-                    <ul className="mt-1 space-y-1 font-mono text-[10px] text-[#303A32]">
+                    <ul className="mt-1 space-y-1 font-mono text-xs text-[#304831]">
                       {selectedModel.constraints?.length > 0 ? (
                         selectedModel.constraints.map((c, i) => (
                           <li key={i}>
@@ -350,14 +359,14 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
                           </li>
                         ))
                       ) : (
-                        <li className="italic text-[#92958A]">No custom constraints defined</li>
+                        <li className="italic text-[#657B5D]">No custom constraints defined</li>
                       )}
                     </ul>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-[#92958A]">
+              <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-[#657B5D]">
                 Select a table model to inspect its schema, columns, and foreign keys.
               </div>
             )}
@@ -367,26 +376,26 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
       {/* Sub-view 2: Relationships */}
       {activeSubView === "relationships" && (
-        <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-5 shadow-xs">
-          <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-[#303A32]">
+        <div className="min-h-[300px] rounded-2xl border border-white/90 bg-[#FFFEFA]/85 p-5 shadow-md backdrop-blur-md">
+          <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-[#304831]">
             Model Entity-Relationship Graph ({relationships.length})
           </h4>
           {relationships.length === 0 ? (
-            <p className="p-8 text-center text-xs text-[#92958A]">No inter-model relationships detected.</p>
+            <p className="p-8 text-center text-xs text-[#657B5D]">{relationshipsData ? "No inter-model relationships detected." : "Relationship data is unavailable."}</p>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {relationships.map((rel, idx) => (
-                <div key={idx} className="rounded-lg border border-[#DEDCD1] bg-[#FAF9F5] p-3 text-xs">
-                  <div className="flex items-center justify-between font-semibold text-[#303A32]">
+                <div key={idx} className="min-w-0 break-words rounded-xl border border-[#D1DEC8] bg-gradient-to-br from-[#F8FAF4] to-[#DCE8D4] p-4 text-sm shadow-sm">
+                  <div className="flex items-center justify-between font-semibold text-[#304831]">
                     <span>{rel.source_model}</span>
                     <ArrowRight className="size-3.5 text-[#52634D]" />
                     <span>{rel.target_model}</span>
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] text-[#777B72]">
+                  <div className="mt-2 flex items-center justify-between text-xs text-[#526B50]">
                     <span className="rounded bg-[#ECEAE2] px-1.5 py-0.5 font-medium text-[#465342]">
                       {rel.relationship_type}
                     </span>
-                    {rel.foreign_key && <span className="font-mono text-[#8B5CF6]">FK: {rel.foreign_key}</span>}
+                    {rel.foreign_key && <span className="font-mono text-[#70568D]">FK: {rel.foreign_key}</span>}
                   </div>
                 </div>
               ))}
@@ -397,34 +406,34 @@ export function DatabaseExplorerTab({ repositoryId }: DatabaseExplorerTabProps) 
 
       {/* Sub-view 3: Migrations */}
       {activeSubView === "migrations" && (
-        <div className="rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] p-5 shadow-xs">
-          <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-[#303A32]">
+        <div className="min-h-[300px] rounded-2xl border border-white/90 bg-[#FFFEFA]/85 p-5 shadow-md backdrop-blur-md">
+          <h4 className="mb-4 text-xs font-semibold uppercase tracking-wider text-[#304831]">
             Database Migration History ({migrations.length})
           </h4>
           {migrations.length === 0 ? (
-            <p className="p-8 text-center text-xs text-[#92958A]">No migration files identified in repository.</p>
+            <p className="p-8 text-center text-xs text-[#657B5D]">{migrationsData ? "No migration files identified in repository." : "Migration data is unavailable."}</p>
           ) : (
             <div className="space-y-2">
               {migrations.map((mig) => (
                 <div
                   key={mig.migration_id}
-                  className="flex items-center justify-between rounded-lg border border-[#DEDCD1] bg-[#FAF9F5] p-3 text-xs"
+                  className="flex items-center justify-between min-w-0 break-words rounded-xl border border-[#D1DEC8] bg-gradient-to-br from-[#F8FAF4] to-[#DCE8D4] p-4 text-sm shadow-sm"
                 >
                   <div className="space-y-0.5">
                     <div className="flex items-center gap-2">
-                      <span className="rounded bg-[#52634D] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                      <span className="rounded bg-[#52634D] px-1.5 py-0.5 font-mono text-xs font-bold text-white">
                         #{mig.order_index}
                       </span>
-                      <span className="font-mono font-semibold text-[#303A32]">{mig.version_or_name}</span>
-                      <span className="rounded bg-[#ECEAE2] px-1.5 py-0.5 text-[10px] text-[#465342]">
+                      <span className="font-mono font-semibold text-[#304831]">{mig.version_or_name}</span>
+                      <span className="rounded bg-[#ECEAE2] px-1.5 py-0.5 text-xs text-[#465342]">
                         {mig.orm_framework}
                       </span>
                     </div>
-                    <p className="font-mono text-[11px] text-[#777B72]">{mig.file_path}</p>
+                    <p className="font-mono text-xs text-[#526B50]">{mig.file_path}</p>
                   </div>
 
                   {mig.depends_on?.length > 0 && (
-                    <div className="text-[11px] text-[#92958A]">
+                    <div className="text-xs text-[#657B5D]">
                       Depends on: {mig.depends_on.join(", ")}
                     </div>
                   )}

@@ -3,7 +3,7 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
-import { LoaderCircle } from "lucide-react";
+import { ArrowUpRight, LoaderCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { signInWithGitHub } from "@/lib/auth/actions";
@@ -22,16 +22,25 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 export function LoginButton() {
-  const [state, action] = useActionState(signInWithGitHub, { error: null });
+  const [state, action] = useActionState(signInWithGitHub, {
+    error: null,
+  });
 
   return (
-    <form action={action}>
+    <form action={action} className="w-full">
+
       <SubmitButton />
+
+      {/* Authentication error */}
       {state.error && (
-        <p className="mt-3 text-sm text-red-700" role="alert">
+        <div
+          role="alert"
+          className="mt-3 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-xs leading-5 text-red-700"
+        >
           {state.error}
-        </p>
+        </div>
       )}
+
     </form>
   );
 }
@@ -43,21 +52,65 @@ function SubmitButton() {
     <Button
       type="submit"
       disabled={pending}
-      className="h-12 w-full gap-3 rounded-xl bg-[#52634D] text-white shadow-md shadow-[#52634D]/15 transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#3F503B] hover:shadow-lg hover:shadow-[#52634D]/20"
+      aria-busy={pending}
+      className="group relative h-[52px] w-full overflow-hidden rounded-[14px] border border-[#71866A]/60 bg-gradient-to-br from-[#607957] via-[#465D40] to-[#304831] px-4 text-white shadow-[0_6px_18px_rgba(48,72,49,0.22)] transition-all duration-300 ease-out hover:shadow-[0_10px_25px_rgba(48,72,49,0.32)] motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.98] disabled:cursor-wait disabled:opacity-80 disabled:translate-y-0"
     >
-      {pending ? (
-        <>
-          <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
-          <span className="font-medium" role="status" aria-live="polite">
-            Connecting to GitHub…
-          </span>
-        </>
-      ) : (
-        <>
-          <GitHubIcon className="size-5" />
-          <span className="font-medium">Continue with GitHub</span>
-        </>
+
+      {/* Subtle glossy reflection */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent"
+      />
+
+      {/* Thin glass highlight */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent"
+      />
+
+      {/* Smooth shine on hover */}
+      {!pending && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 -left-1/2 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 ease-out motion-safe:group-hover:translate-x-[500%]"
+        />
       )}
+
+      {/* Button content */}
+      <span className="relative z-10 flex w-full items-center justify-center gap-3">
+
+        {pending ? (
+          <>
+            <LoaderCircle
+              className="size-5 shrink-0 motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+
+            <span
+              className="text-sm font-semibold tracking-tight"
+              role="status"
+              aria-live="polite"
+            >
+              Connecting to GitHub…
+            </span>
+          </>
+        ) : (
+          <>
+            <GitHubIcon className="size-[21px] shrink-0" />
+
+            <span className="text-sm font-semibold tracking-tight">
+              Continue with GitHub
+            </span>
+
+            <ArrowUpRight
+              aria-hidden="true"
+              className="size-4 shrink-0 text-white/80 transition-transform duration-300 motion-safe:group-hover:-translate-y-0.5 motion-safe:group-hover:translate-x-0.5"
+            />
+          </>
+        )}
+
+      </span>
+
     </Button>
   );
 }

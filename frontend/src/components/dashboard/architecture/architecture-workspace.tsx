@@ -8,9 +8,6 @@ import {
   Server,
   Database,
   ShieldCheck,
-  Workflow,
-  Flame,
-  FileText,
   RotateCw,
   Play,
   AlertTriangle,
@@ -34,9 +31,6 @@ import { ModuleExplorerTab } from "./tabs/module-explorer-tab";
 import { ApiExplorerTab } from "./tabs/api-explorer-tab";
 import { DatabaseExplorerTab } from "./tabs/database-explorer-tab";
 import { AuthExplorerTab } from "./tabs/auth-explorer-tab";
-import { ExecutionFlowTab } from "./tabs/execution-flow-tab";
-import { ImpactAnalysisTab } from "./tabs/impact-analysis-tab";
-import { TechDocsTab } from "./tabs/tech-docs-tab";
 
 interface ArchitectureWorkspaceProps {
   repo: ConnectedRepository;
@@ -49,25 +43,19 @@ type TabType =
   | "modules"
   | "apis"
   | "database"
-  | "auth"
-  | "execution"
-  | "impact"
-  | "docs";
+  | "auth";
 
 const TABS: Array<{ id: TabType; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: "overview", label: "Overview", icon: Network },
   { id: "dependencies", label: "Dependency Graph", icon: Layers },
   { id: "modules", label: "Modules & Symbols", icon: Boxes },
   { id: "apis", label: "API Endpoints", icon: Server },
   { id: "database", label: "Database Schema", icon: Database },
   { id: "auth", label: "Auth & Security", icon: ShieldCheck },
-  { id: "execution", label: "Execution & Data Flow", icon: Workflow },
-  { id: "impact", label: "Impact Analysis", icon: Flame },
-  { id: "docs", label: "Technical Docs", icon: FileText },
+  { id: "overview", label: "Overview", icon: Network },
 ];
 
 export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
-  const [activeTab, setActiveTab] = useState<TabType>("overview");
+  const [activeTab, setActiveTab] = useState<TabType>("dependencies");
   const [status, setStatus] = useState<ArchitectureStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -122,71 +110,73 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
   const isAnalyzed = status?.status === "active";
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5">
       {/* Top Repository Context & Header */}
-      <div className="rounded-2xl border border-[#DEDCD1] bg-[#FFFEFA] p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-[#52634D] text-xs font-bold text-white shadow-xs">
-                AI
+      <div className="relative isolate overflow-hidden rounded-[26px] border border-[#82977A]/60 bg-gradient-to-br from-[#304831] via-[#4B6547] to-[#71866A] p-5 shadow-[0_14px_36px_rgba(48,72,49,0.19)] backdrop-blur-xl sm:p-6">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-32 size-80 rounded-full bg-[#D5E8C4]/25 blur-[90px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 left-0 size-72 rounded-full bg-[#B9CBAE]/20 blur-[80px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+        <div className="relative flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0 space-y-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#DCE8D4]">Architecture intelligence</p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/15 text-white shadow-md backdrop-blur-xl">
+                <Network className="size-6" strokeWidth={1.7} />
               </span>
-              <h2 className="text-xl font-bold tracking-tight text-[#303A32]">
+              <h2 className="min-w-0 break-all text-xl font-bold tracking-tight text-[#FFFEF6] sm:text-2xl">
                 {repo.fullName || repo.name}
               </h2>
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#ECEAE2] px-2 py-0.5 text-xs font-medium text-[#465342]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-1 text-xs font-semibold text-[#F5F8EF]">
                 {repo.isPrivate ? (
                   <>
-                    <Lock className="size-3 text-[#B45309]" />
+                    <Lock className="size-3 text-[#F0D9B2]" />
                     <span>Private</span>
                   </>
                 ) : (
                   <>
-                    <Unlock className="size-3 text-[#52634D]" />
+                    <Unlock className="size-3 text-[#DCE8D4]" />
                     <span>Public</span>
                   </>
                 )}
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-xs text-[#777B72]">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#E1EBD9]">
               {repo.defaultBranch && (
                 <span className="flex items-center gap-1 font-mono">
-                  <GitBranch className="size-3.5 text-[#52634D]" />
+                  <GitBranch className="size-3.5 text-[#DCE8D4]" />
                   {repo.defaultBranch}
                 </span>
               )}
               {repo.language && (
-                <span className="rounded bg-[#FAF9F5] px-1.5 py-0.5 font-medium text-[#303A32]">
+                <span className="rounded-md border border-white/20 bg-white/10 px-2 py-1 font-medium text-[#F5F8EF]">
                   {repo.language}
                 </span>
               )}
-              <span className="text-[#DEDCD1]">&bull;</span>
-              <span>Architecture Intelligence Workspace</span>
             </div>
           </div>
 
           {/* Trigger Button & Status Badge */}
-          <div className="flex items-center gap-3">
-            {status && (
+          <div className="flex flex-wrap items-center gap-3">
+            {(status || isAnalyzing) && (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                  isAnalyzed
-                    ? "bg-[#DCFCE7] text-[#166534]"
-                    : isAnalyzing
-                    ? "bg-[#FEF3C7] text-[#92400E]"
+                  isAnalyzing
+                    ? "bg-[#F0DFC0] text-[#745522]"
+                    : isAnalyzed
+                    ? "bg-[#DCE9CE] text-[#354C36]"
                     : "bg-[#F4F2E9] text-[#777B72]"
                 }`}
               >
-                {isAnalyzed ? (
-                  <>
-                    <CheckCircle2 className="size-3.5" />
-                    <span>Analyzed</span>
-                  </>
-                ) : isAnalyzing ? (
+                {isAnalyzing ? (
                   <>
                     <RotateCw className="size-3.5 animate-spin" />
                     <span>Analyzing...</span>
+                  </>
+                ) : isAnalyzed ? (
+                  <>
+                    <CheckCircle2 className="size-3.5" />
+                    <span>Analyzed</span>
                   </>
                 ) : (
                   <>
@@ -198,9 +188,10 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
             )}
 
             <button
+              type="button"
               onClick={handleTriggerAnalysis}
               disabled={isAnalyzing}
-              className="flex items-center gap-2 rounded-xl bg-[#52634D] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-[#43523e] active:scale-95 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl border border-white/40 bg-[#E5EDDE] px-4 py-2.5 text-xs font-bold text-[#304831] shadow-md transition-all duration-300 hover:bg-[#F5F8EF] motion-safe:hover:-translate-y-0.5 active:scale-95 disabled:opacity-50"
             >
               {isAnalyzing ? (
                 <>
@@ -219,7 +210,7 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
 
         {/* Success Banner */}
         {successMessage && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46]">
+          <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-xs text-[#065F46]">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-[#10B981]" />
               <span>{successMessage}</span>
@@ -232,7 +223,7 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
 
         {/* Error Banner */}
         {errorMessage && (
-          <div className="mt-4 flex items-center justify-between rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
+          <div className="relative mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs text-[#991B1B]">
             <div className="flex items-center gap-2">
               <AlertTriangle className="size-4 text-[#DC2626]" />
               <span>{errorMessage}</span>
@@ -245,22 +236,24 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
       </div>
 
       {/* Navigation Sub-Tabs Bar */}
-      <div className="flex items-center overflow-x-auto border-b border-[#DEDCD1] pb-px">
-        <nav className="flex space-x-1">
+      <div className="rounded-[20px] border border-white/90 bg-white/55 p-2 shadow-[0_6px_22px_rgba(65,88,58,0.08)] backdrop-blur-2xl">
+        <nav aria-label="Architecture sections" className="grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-6">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold transition-all ${
+                type="button"
+                 aria-pressed={isActive}
+                 onClick={() => setActiveTab(tab.id)}
+                className={`flex min-w-0 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center text-xs font-semibold transition-all duration-300 ${
                   isActive
-                    ? "border-[#52634D] text-[#52634D]"
-                    : "border-transparent text-[#777B72] hover:border-[#DEDCD1] hover:text-[#303A32]"
+                    ? "border-[#526B50]/30 bg-gradient-to-br from-[#71866A] to-[#304831] text-white shadow-[0_5px_14px_rgba(48,72,49,0.20)]"
+                    : "border-transparent bg-white/25 text-[#526B50] hover:border-[#C7D6BE] hover:bg-[#E5EDDE]/80 hover:text-[#304831]"
                 }`}
               >
-                <Icon className="size-4" />
+                <Icon className="size-4 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -269,16 +262,63 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
       </div>
 
       {/* Active Tab Panel */}
-      <div>
+      <div className="architecture-filter-scope min-w-0">
+        <style jsx global>{`
+          .architecture-filter-scope input[type="text"],
+          .architecture-filter-scope input[type="search"] {
+            background: #FFFEFA !important;
+            border: 1.5px solid #71866A !important;
+            border-radius: 10px !important;
+            color: #304831 !important;
+            font-size: 14px !important;
+            font-weight: 500 !important;
+            min-height: 40px;
+            box-shadow: 0 2px 5px rgba(48, 72, 49, 0.09);
+          }
+          .architecture-filter-scope input::placeholder {
+            color: #52634D !important;
+            opacity: 1 !important;
+          }
+          .architecture-filter-scope select {
+            background-color: #40583E !important;
+            color: #FFFFFF !important;
+            border: 1.5px solid #304831 !important;
+            border-radius: 10px !important;
+            font-size: 14px !important;
+            font-weight: 600 !important;
+            min-height: 40px;
+            max-width: 100%;
+            color-scheme: dark;
+            cursor: pointer;
+            box-shadow: 0 2px 5px rgba(48, 72, 49, 0.15);
+          }
+          .architecture-filter-scope select option {
+            background-color: #40583E;
+            color: #FFFFFF;
+          }
+          .architecture-filter-scope input[type="text"]:focus,
+          .architecture-filter-scope input[type="search"]:focus,
+          .architecture-filter-scope select:focus {
+            outline: 2px solid #526B50 !important;
+            outline-offset: 2px;
+          }
+          .architecture-filter-scope .relative:has(> input[type="text"]) > svg,
+          .architecture-filter-scope .relative:has(> input[type="search"]) > svg {
+            color: #40583E !important;
+            width: 16px;
+            height: 16px;
+            pointer-events: none;
+          }
+        `}</style>
         {loading ? (
-          <div className="flex h-96 flex-col items-center justify-center gap-3 rounded-2xl border border-[#DEDCD1] bg-[#FFFEFA] p-8 text-center">
-            <RotateCw className="size-8 animate-spin text-[#52634D]" />
-            <p className="text-sm font-medium text-[#303A32]">Loading architecture metadata...</p>
+          <div className="flex h-96 flex-col items-center justify-center gap-3 rounded-[24px] border border-[#C7D6BE] bg-white/65 p-8 text-center shadow-sm backdrop-blur-xl">
+            <RotateCw className="size-8 animate-spin text-[#526B50]" />
+            <p className="text-sm font-medium text-[#304831]">Loading architecture metadata...</p>
           </div>
         ) : !status ? (
-          <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-2xl border border-[#DEDCD1] bg-[#FFFEFA] p-8 text-center">
+          <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-[24px] border border-[#C7D6BE] bg-white/65 p-8 text-center shadow-sm backdrop-blur-xl">
             <AlertTriangle className="size-8 text-[#B94D43]" />
-            <p className="text-sm font-semibold text-[#303A32]">Unable to fetch repository status</p>
+            <p className="text-sm font-semibold text-[#304831]">Unable to fetch repository status</p>
           </div>
         ) : (
           <>
@@ -286,7 +326,10 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
               <OverviewTab
                 repositoryId={repo.id}
                 status={status}
-                onNavigateTab={(tab) => setActiveTab(tab as TabType)}
+                onNavigateTab={(tab) => {
+                  const target = TABS.find((item) => item.id === tab);
+                  if (target) setActiveTab(target.id);
+                }}
                 onTriggerAnalysis={handleTriggerAnalysis}
                 isAnalyzing={isAnalyzing}
               />
@@ -312,21 +355,8 @@ export function ArchitectureWorkspace({ repo }: ArchitectureWorkspaceProps) {
               <AuthExplorerTab repositoryId={repo.id} />
             )}
 
-            {activeTab === "execution" && (
-              <ExecutionFlowTab repositoryId={repo.id} />
-            )}
 
-            {activeTab === "impact" && (
-              <ImpactAnalysisTab repositoryId={repo.id} />
-            )}
 
-            {activeTab === "docs" && (
-              <TechDocsTab
-                repositoryId={repo.id}
-                repositoryName={repo.fullName || repo.name}
-                status={status}
-              />
-            )}
           </>
         )}
       </div>

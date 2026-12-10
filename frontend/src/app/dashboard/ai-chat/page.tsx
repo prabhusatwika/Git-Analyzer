@@ -1,3 +1,4 @@
+
 import { AiChatSection } from "@/components/dashboard/ai-chat-section";
 import { requireAuth } from "@/lib/auth/session";
 import { getDashboardData } from "@/lib/dashboard/data";
@@ -7,7 +8,7 @@ export default async function AiChatPage() {
   const data = await getDashboardData();
 
   return (
-    <div className="mx-auto max-w-7xl p-4 sm:p-6 lg:p-8">
+    <div className="flex w-full min-w-0 min-h-0 flex-1 flex-col p-0 m-0">
       <AiChatSection
         key={data.connectedRepository?.fullName ?? "no-repo"}
         enabled={data.hasConnectedRepository}

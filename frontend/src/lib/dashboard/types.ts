@@ -1,3 +1,4 @@
+
 /** Dashboard types for repository connection. */
 
 export interface ConnectedRepository {
@@ -23,6 +24,12 @@ export interface ConnectedRepository {
 }
 
 export interface RepositoryStats {
+  filesMapped: number | null;
+  codeRelationships: number | null;
+  functionsDetected: number | null;
+  classesDetected: number | null;
+
+  // Retained for compatibility
   commitsAnalyzed: number | null;
   pullRequests: number | null;
   activeBranches: number | null;
@@ -44,26 +51,33 @@ export interface DashboardData {
   hasConnectedRepository: boolean;
 }
 
+export const EMPTY_REPOSITORY_STATS: RepositoryStats = {
+  filesMapped: null,
+  codeRelationships: null,
+  functionsDetected: null,
+  classesDetected: null,
+
+  commitsAnalyzed: null,
+  pullRequests: null,
+  activeBranches: null,
+};
+
 export const EMPTY_DASHBOARD_DATA: DashboardData = {
   connectedRepository: null,
-  stats: {
-    commitsAnalyzed: null,
-    pullRequests: null,
-    activeBranches: null,
-  },
+  stats: { ...EMPTY_REPOSITORY_STATS },
   recentActivity: [],
   hasConnectedRepository: false,
 };
 
 export function buildDashboardData(
   connectedRepository: ConnectedRepository | null,
+  stats: Partial<RepositoryStats> = {},
 ): DashboardData {
   return {
     connectedRepository,
     stats: {
-      commitsAnalyzed: null,
-      pullRequests: null,
-      activeBranches: null,
+      ...EMPTY_REPOSITORY_STATS,
+      ...stats,
     },
     recentActivity: [],
     hasConnectedRepository: connectedRepository !== null,

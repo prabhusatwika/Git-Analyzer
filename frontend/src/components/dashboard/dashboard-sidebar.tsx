@@ -3,12 +3,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Bot } from "lucide-react";
 
 import type { AuthUser } from "@/auth/types";
 import { UserNav } from "@/components/auth/user-nav";
 import { DASHBOARD_NAV_ITEMS } from "@/lib/dashboard/constants";
-import { siteConfig } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 interface DashboardSidebarProps {
@@ -18,42 +17,118 @@ interface DashboardSidebarProps {
   className?: string;
 }
 
-function useCurrentHash() {
-  const [hash, setHash] = useState("");
-
-  useEffect(() => {
-    const updateHash = () => setHash(window.location.hash);
-
-    updateHash();
-
-    window.addEventListener("hashchange", updateHash);
-    window.addEventListener("popstate", updateHash);
-
-    return () => {
-      window.removeEventListener("hashchange", updateHash);
-      window.removeEventListener("popstate", updateHash);
-    };
-  }, []);
-
-  return hash;
-}
-
 function isNavItemActive(
   href: string,
   pathname: string,
-  hash: string,
 ) {
-  const [path, section] = href.split("#");
+  const [path] = href.split("#");
 
-  if (pathname !== path) {
-    return false;
+  const normalizedPath =
+    path.replace(/\/+$/, "") || "/";
+
+  const normalizedPathname =
+    pathname.replace(/\/+$/, "") || "/";
+
+  if (normalizedPath === "/dashboard") {
+    return normalizedPathname === "/dashboard";
   }
 
-  if (section) {
-    return hash === `#${section}`;
-  }
+  return (
+    normalizedPathname === normalizedPath ||
+    normalizedPathname.startsWith(`${normalizedPath}/`)
+  );
+}
 
-  return !hash;
+function getNavItems() {
+  return DASHBOARD_NAV_ITEMS.filter(
+    (item) =>
+      item.label !== "Overview" &&
+      item.label !== "Settings",
+  );
+}
+
+function WorkspaceNavigation({
+  hasConnectedRepository = false,
+  onNavigate,
+  className,
+}: {
+  hasConnectedRepository?: boolean;
+  onNavigate?: () => void;
+  className?: string;
+}) {
+  const pathname = usePathname();
+  const navItems = getNavItems();
+
+  return (
+    <nav className={cn("space-y-1", className)}>
+      {navItems.map((item) => {
+        const Icon = item.icon;
+
+        const requiresRepository =
+          item.label === "AI Chat" ||
+          item.label === "Architecture";
+
+        const isDisabled =
+          item.disabled ||
+          (requiresRepository && !hasConnectedRepository);
+
+        const isActive =
+          !isDisabled &&
+          isNavItemActive(item.href, pathname);
+
+        if (isDisabled) {
+          return (
+            <span
+              key={item.label}
+              aria-disabled="true"
+              className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#929E8D] opacity-70"
+              title={
+                requiresRepository
+                  ? `Connect a repository to enable ${item.label}`
+                  : "Coming soon"
+              }
+            >
+              <Icon className="size-[18px] shrink-0" />
+              <span>{item.label}</span>
+            </span>
+          );
+        }
+
+        return (
+          <Link
+            key={item.label}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "group relative flex items-center gap-3 overflow-hidden rounded-xl border px-3 py-3 text-sm",
+              "transition-all duration-300 ease-out",
+              isActive
+                ? "border-[#526B50]/20 bg-gradient-to-r from-[#607D56] via-[#526F4B] to-[#405B3B] font-semibold text-white shadow-[0_7px_20px_rgba(67,90,61,0.24)]"
+                : "border-transparent text-[#657260] hover:translate-x-0.5 hover:border-[#D5E1CE] hover:bg-white/65 hover:text-[#405B3B] hover:shadow-sm",
+            )}
+          >
+            {isActive && (
+              <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-[#E3EED8]" />
+            )}
+
+            <Icon
+              className={cn(
+                "size-[18px] shrink-0 transition-transform duration-300",
+                !isActive && "group-hover:scale-110",
+              )}
+            />
+
+            <span>{item.label}</span>
+
+            {isActive && (
+              <span className="ml-auto size-1.5 rounded-full bg-[#E3EED8] shadow-[0_0_8px_rgba(227,238,216,0.8)]" />
+            )}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 export function DashboardSidebar({
@@ -62,86 +137,70 @@ export function DashboardSidebar({
   onNavigate,
   className,
 }: DashboardSidebarProps) {
-  const pathname = usePathname();
-  const hash = useCurrentHash();
-
   return (
     <aside
       className={cn(
-        "flex h-full w-64 shrink-0 flex-col border-r border-[#DEDCD1] bg-[#F4F2E9] text-[#303A32]",
+        "sticky top-0 flex h-dvh w-64 shrink-0 self-start flex-col overflow-x-hidden overflow-y-auto",
+        "border-r border-[#DCE5D5]/80",
+        "bg-gradient-to-b from-[#F4F7EF]/95 via-[#EDF2E8]/95 to-[#E5ECDE]/95",
+        "text-[#303A32]",
+        "shadow-[8px_0_35px_rgba(65,88,58,0.07)]",
+        "backdrop-blur-2xl",
         className,
       )}
     >
-      <div className="flex h-20 items-center border-b border-[#DEDCD1] px-6">
+      {/* Ambient green background */}
+      <div className="pointer-events-none absolute -left-20 top-20 size-48 rounded-full bg-[#A3B98F]/25 blur-[75px]" />
+
+      <div className="pointer-events-none absolute -right-20 bottom-32 size-52 rounded-full bg-[#78936B]/15 blur-[85px]" />
+
+      <div className="pointer-events-none absolute left-10 top-[45%] size-36 rounded-full bg-[#D7E3CC]/40 blur-[65px]" />
+
+      {/* RepoMind AI Brand */}
+      <div className="relative flex h-20 shrink-0 items-center border-b border-[#DCE5D5]/80 px-6">
         <Link
           href="/dashboard"
-          className="flex items-center gap-3"
+          className="group flex items-center gap-3"
           onClick={onNavigate}
         >
-          <span className="flex size-9 items-center justify-center rounded-xl bg-[#52634D] text-sm font-bold tracking-tight text-white shadow-sm">
-            GA
+          {/* Robot brand logo */}
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-gradient-to-br from-[#71866A] to-[#40583E] text-white shadow-lg shadow-[#526B50]/25 transition-transform duration-300 group-hover:scale-105">
+            <Bot
+              className="size-[23px]"
+              strokeWidth={1.8}
+              aria-hidden="true"
+            />
           </span>
-          <span className="truncate text-base font-semibold tracking-tight text-[#303A32]">
-            {siteConfig.name}
+
+          <span className="whitespace-nowrap text-base font-bold tracking-tight text-[#303A32]">
+            RepoMind AI
           </span>
         </Link>
       </div>
 
-      <div className="px-5 pb-2 pt-8">
-        <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#92958A]">
+      {/* Workspace label */}
+      <div className="relative shrink-0 px-5 pb-2 pt-7">
+        <p className="px-3 text-[10px] font-bold uppercase tracking-[0.2em] text-[#788873]">
           Workspace
         </p>
       </div>
 
-      <nav className="flex-1 space-y-1 px-4 py-2">
-        {DASHBOARD_NAV_ITEMS.map((item) => {
-          const isActive = isNavItemActive(item.href, pathname, hash);
+      {/* Desktop navigation */}
+      <WorkspaceNavigation
+        hasConnectedRepository={hasConnectedRepository}
+        onNavigate={onNavigate}
+        className="relative shrink-0 px-4 py-2"
+      />
 
-          const isDisabled =
-            item.disabled ||
-            ((item.label === "AI Chat" || item.label === "Architecture") &&
-              !hasConnectedRepository);
+      {/* Profile section */}
+      <div className="relative mt-5 shrink-0 border-t border-[#D5E0CE]/90 px-4 pb-5 pt-4">
+        <p className="mb-3 px-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#788873]">
+          Your Profile
+        </p>
 
-          const Icon = item.icon;
-
-          if (isDisabled) {
-            return (
-              <span
-                key={item.label}
-                className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#A5A69C] opacity-70"
-                title={
-                  item.label === "AI Chat" || item.label === "Architecture"
-                    ? `Connect a repository to enable ${item.label}`
-                    : "Coming soon"
-                }
-              >
-                <Icon className="size-[18px] shrink-0" />
-                {item.label}
-              </span>
-            );
-          }
-
-          return (
-            <Link
-              key={item.label}
-              href={item.href}
-              onClick={onNavigate}
-              className={cn(
-                "flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-all duration-200",
-                isActive
-                  ? "bg-[#52634D] font-medium text-white shadow-sm"
-                  : "text-[#777B72] hover:bg-[#E8E8DC] hover:text-[#303A32]",
-              )}
-            >
-              <Icon className="size-[18px] shrink-0" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-
-      <div className="border-t border-[#DEDCD1] p-4">
-        <UserNav user={user} />
+        <div className="rounded-2xl border border-[#D8E3D0] bg-gradient-to-br from-white/85 to-[#E6EEDF]/90 p-2 shadow-[0_5px_20px_rgba(65,88,58,0.07)] backdrop-blur-xl transition-all duration-300 hover:border-[#B9CBAE] hover:shadow-[0_8px_24px_rgba(65,88,58,0.11)]">
+          <UserNav user={user} />
+        </div>
       </div>
     </aside>
   );
@@ -154,49 +213,10 @@ export function DashboardSidebarNav({
   hasConnectedRepository?: boolean;
   onNavigate?: () => void;
 }) {
-  const pathname = usePathname();
-  const hash = useCurrentHash();
-
   return (
-    <nav className="space-y-1">
-      {DASHBOARD_NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-
-        const isDisabled =
-          item.disabled ||
-          (item.label === "AI Chat" && !hasConnectedRepository);
-
-        const isActive = isNavItemActive(item.href, pathname, hash);
-
-        if (isDisabled) {
-          return (
-            <span
-              key={item.label}
-              className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-[#A5A69C] opacity-70"
-            >
-              <Icon className="size-[18px]" />
-              {item.label}
-            </span>
-          );
-        }
-
-        return (
-          <Link
-            key={item.label}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors",
-              isActive
-                ? "bg-[#52634D] font-medium text-white"
-                : "text-[#777B72] hover:bg-[#E8E8DC] hover:text-[#303A32]",
-            )}
-          >
-            <Icon className="size-[18px]" />
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <WorkspaceNavigation
+      hasConnectedRepository={hasConnectedRepository}
+      onNavigate={onNavigate}
+    />
   );
 }

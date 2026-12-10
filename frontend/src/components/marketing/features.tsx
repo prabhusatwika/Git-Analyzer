@@ -1,12 +1,11 @@
 
 import {
-  GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
+  Database,
+  Search,
+  Network,
   MessageSquareText,
-  Rocket,
-  Users,
-  ArrowUpRight,
+  Brain,
+  FileCheck,
   type LucideIcon,
 } from "lucide-react";
 
@@ -15,74 +14,101 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { features } from "@/lib/constants";
 
 const iconMap: Record<string, LucideIcon> = {
-  GitCommitHorizontal,
-  GitPullRequest,
-  Users,
-  GitBranch,
-  Rocket,
+  Database,
+  Search,
+  Network,
   MessageSquareText,
+  Brain,
+  FileCheck,
 };
 
 export function Features() {
   return (
     <section
       id="features"
-      className="border-t border-[#E4E1D7] bg-[#EFEEE6] py-24 sm:py-28"
+      className="relative overflow-hidden border-t border-[#E4E1D7] bg-[#EFEEE6] py-20"
     >
-      <div className="mx-auto max-w-7xl space-y-16 px-6 lg:px-10">
 
+      {/* Soft green background tint */}
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute left-1/2 top-1/2 size-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#A3B18A]/15 blur-[120px]" />
+      </div>
+
+      <div className="relative mx-auto max-w-6xl space-y-10 px-6 lg:px-10">
+
+        {/* Updated feature section heading */}
         <SectionHeading
           badge="WHAT YOU GET"
-          title="Everything happening in your repository. Finally, in focus."
-          description="Understand commit patterns, spot pull request risks and discover how your team works — all from one intelligent workspace."
+          title="Understand your codebase. Beyond the surface."
+          description="Explore repositories, understand complex implementations, and get AI-powered answers grounded in your actual source code."
         />
 
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {/* Compact green glass cards */}
+        <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
           {features.map((feature, index) => {
-            const Icon = iconMap[feature.icon] ?? GitBranch;
+            const Icon = iconMap[feature.icon] ?? Database;
 
             return (
               <Card
                 key={feature.title}
-                className="group relative overflow-hidden rounded-2xl border border-[#DEDCD1] bg-[#FFFEFA] shadow-none transition-all duration-300 hover:-translate-y-1 hover:border-[#A3B18A] hover:shadow-xl hover:shadow-[#52634D]/5"
+                className="group relative flex h-full flex-col gap-0 overflow-hidden rounded-[20px] border border-[#C5D2BB] bg-gradient-to-br from-[#F4F7EF] via-[#E5EDDE] to-[#D4E2CA] py-0 shadow-[0_4px_15px_rgba(65,88,58,0.07)] transition-all duration-300 hover:-translate-y-1 hover:border-[#849777] hover:shadow-[0_10px_25px_rgba(65,88,58,0.14)]"
               >
-                <CardHeader className="p-7 pb-3">
 
-                  <div className="flex items-start justify-between">
+                {/* Soft glass reflection */}
+                <div className="pointer-events-none absolute -right-12 -top-12 size-36 rounded-full bg-white/50 blur-3xl" />
 
-                    <div className="flex size-12 items-center justify-center rounded-xl border border-[#DDE4D4] bg-[#EDF0E5] text-[#52634D] transition-all duration-300 group-hover:bg-[#52634D] group-hover:text-white">
-                      <Icon className="size-5" />
+                <CardHeader className="relative gap-0 p-5 pb-2">
+
+                  <div className="flex items-center justify-between">
+
+                    {/* Dark forest-green feature icon */}
+                    <div className="flex size-10 items-center justify-center rounded-full border border-[#52634D]/30 bg-gradient-to-br from-[#52634D] via-[#40583E] to-[#304831] text-white shadow-[0_4px_12px_rgba(48,72,49,0.22)] transition-transform duration-300 group-hover:-rotate-6">
+
+                      <Icon
+                        className="size-[19px]"
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+
                     </div>
 
-                    <span className="font-mono text-xs text-[#B0B0A3]">
-                      0{index + 1}
+                    {/* Feature number */}
+                    <span className="font-mono text-[11px] font-medium text-[#71866A]">
+                      {String(index + 1).padStart(2, "0")}
                     </span>
 
                   </div>
 
-                  <CardTitle className="pt-5 text-lg font-semibold tracking-tight text-[#303A32]">
+                  {/* Feature title */}
+                  <CardTitle className="mt-4 text-base font-semibold tracking-tight text-[#303A32]">
                     {feature.title}
                   </CardTitle>
 
                 </CardHeader>
 
-                <CardContent className="flex items-end justify-between gap-3 px-7 pb-7">
+                <CardContent className="relative flex flex-1 flex-col px-5 pb-6">
 
-                  <p className="text-sm leading-7 text-[#777B72]">
+                  {/* Feature description */}
+                  <p className="text-[13px] leading-[1.8] text-[#52634D]">
                     {feature.description}
                   </p>
 
-                  <ArrowUpRight className="mb-1 size-4 shrink-0 text-[#A3B18A] transition-all duration-300 group-hover:-translate-y-1 group-hover:translate-x-1 group-hover:text-[#52634D]" />
-
                 </CardContent>
+
               </Card>
             );
           })}
+
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2 text-xs font-medium text-[#85887D]">
-          <span className="size-2 rounded-full bg-[#A3B18A]" />
-          Built for clearer engineering decisions
+        {/* Bottom caption */}
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#71866A]">
+
+          <span className="size-1.5 rounded-full bg-[#A3B18A]" />
+
+          Built for deeper code understanding and evidence-based answers.
+
         </div>
 
       </div>
