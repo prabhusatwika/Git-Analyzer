@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { AuthUser } from "@/auth/types";
@@ -18,23 +19,32 @@ export function DashboardShell({
   hasConnectedRepository = false,
 }: DashboardShellProps) {
   return (
-    <div className="flex min-h-screen bg-[#F4F2E9]">
+    <div className="flex h-dvh w-full overflow-hidden bg-[#F4F2E9]">
+
+      {/* Stationary Sidebar */}
       <DashboardSidebar
         user={user}
         hasConnectedRepository={hasConnectedRepository}
-        className="hidden shrink-0 md:flex"
+        className="hidden h-dvh shrink-0 md:flex"
       />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <DashboardTopNav
-          user={user}
-          title={title}
-          hasConnectedRepository={hasConnectedRepository}
-        />
+      {/* Right Workspace */}
+      <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 
-        <div className="min-w-0 flex-1">
-          {children}
+        {/* Constant Top Navigation */}
+        <div className="relative z-30 shrink-0">
+          <DashboardTopNav
+            user={user}
+            title={title}
+            hasConnectedRepository={hasConnectedRepository}
+          />
         </div>
+
+        {/* Independently Scrollable Content */}
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+          {children}
+        </main>
+
       </div>
     </div>
   );

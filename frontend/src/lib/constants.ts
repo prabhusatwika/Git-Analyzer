@@ -1,8 +1,9 @@
+
 export const siteConfig = {
-  name: "Git-Analyzer",
-  tagline: "Understand your codebase through the lens of git history",
+  name: "RepoMind AI",
+  tagline: "Understand your codebase, one intelligent answer at a time.",
   description:
-    "Git-Analyzer uses AI to turn commits, pull requests, and branch activity into actionable insights for engineering teams.",
+    "RepoMind AI is a RAG-powered repository assistant that helps developers understand GitHub repositories through intelligent code retrieval, context-aware explanations, and verifiable source citations.",
   url: "https://git-analyzer.dev",
   links: {
     github: "https://github.com",
@@ -11,184 +12,162 @@ export const siteConfig = {
   },
 } as const;
 
+
+/* ========================================
+   NAVIGATION
+======================================== */
+
 export const navLinks = [
   { label: "Features", href: "#features" },
   { label: "How It Works", href: "#how-it-works" },
-  { label: "Pricing", href: "#pricing" },
   { label: "FAQ", href: "#faq" },
 ] as const;
 
+
+/* ========================================
+   APPLICATION FEATURES
+======================================== */
+
 export const features = [
   {
-    title: "Commit Intelligence",
+    title: "Intelligent Repository Indexing",
     description:
-      "Surface patterns in commit frequency, message quality, and file churn to spot bottlenecks before they slow your team down.",
-    icon: "GitCommitHorizontal",
+      "Connect your GitHub repository and automatically process supported source files into searchable code chunks with file paths, line numbers, and language information.",
+    icon: "Database",
   },
   {
-    title: "PR Risk Scoring",
+    title: "Hybrid Code Retrieval",
     description:
-      "AI evaluates pull request size, review coverage, and change hotspots to flag high-risk merges before they reach production.",
-    icon: "GitPullRequest",
+      "Find relevant code using semantic vector search and BM25 keyword retrieval, combined through Reciprocal Rank Fusion for improved relevance.",
+    icon: "Search",
   },
   {
-    title: "Contributor Insights",
+    title: "Architecture Understanding",
     description:
-      "See who owns which areas of the codebase, track bus factor risks, and balance workload across your engineering org.",
-    icon: "Users",
-  },
-  {
-    title: "Branch Health Monitor",
-    description:
-      "Track stale branches, long-lived feature work, and merge conflicts so nothing silently rots in your repository.",
-    icon: "GitBranch",
-  },
-  {
-    title: "Release Readiness",
-    description:
-      "Analyze changes since your last tag and get a clear signal on whether the codebase is ready to ship.",
-    icon: "Rocket",
+      "Explore repository structure, understand relationships between components, and discover how different parts of your codebase work together.",
+    icon: "Network",
   },
   {
     title: "Natural Language Queries",
     description:
-      "Ask questions like \"What changed in auth this month?\" and get answers grounded in your actual git history.",
+      "Ask questions about authentication, application architecture, specific files, and code implementations using simple natural language.",
     icon: "MessageSquareText",
   },
+  {
+    title: "Context-Aware AI Answers",
+    description:
+      "Receive technical explanations generated using relevant source code, repository context, and carefully selected evidence rather than general AI knowledge alone.",
+    icon: "Brain",
+  },
+  {
+    title: "Verifiable Source Citations",
+    description:
+      "Trace AI-generated explanations back to relevant repository files and line numbers, with citation verification to support reliable code understanding.",
+    icon: "FileCheck",
+  },
 ] as const;
+
+
+/* ========================================
+   HOW IT WORKS
+======================================== */
 
 export const steps = [
   {
     step: "01",
     title: "Connect your repository",
     description:
-      "Link a GitHub, GitLab, or Bitbucket repo in seconds. Git-Analyzer reads history locally — your code never leaves your control.",
+      "Sign in with GitHub and select the repository you want to explore. RepoMind AI accesses its supported source files and prepares them for intelligent processing.",
   },
   {
     step: "02",
-    title: "AI analyzes git history",
+    title: "Index and understand your code",
     description:
-      "Our models process commits, diffs, PR metadata, and branch graphs to build a living map of how your codebase evolves.",
+      "Source files are parsed, divided into code chunks, converted into semantic embeddings, and indexed using ChromaDB and BM25 for efficient retrieval.",
   },
   {
     step: "03",
-    title: "Get actionable insights",
+    title: "Ask questions. Explore answers.",
     description:
-      "Review dashboards, risk alerts, and natural-language summaries that help you ship faster with fewer surprises.",
+      "Ask technical questions in natural language. RepoMind AI retrieves relevant code evidence and generates context-aware explanations with source file citations.",
   },
 ] as const;
 
-export const pricingPlans = [
-  {
-    name: "Starter",
-    price: "Free",
-    period: "forever",
-    description: "For solo developers exploring their repos.",
-    features: [
-      "1 connected repository",
-      "30-day history analysis",
-      "Basic commit insights",
-      "Community support",
-    ],
-    cta: "Get Started",
-    highlighted: false,
-  },
-  {
-    name: "Team",
-    price: "$29",
-    period: "per user / month",
-    description: "For growing teams that need deeper visibility.",
-    features: [
-      "Unlimited repositories",
-      "Full history analysis",
-      "PR risk scoring",
-      "Contributor dashboards",
-      "Slack & email alerts",
-      "Priority support",
-    ],
-    cta: "Start Free Trial",
-    highlighted: true,
-  },
-  {
-    name: "Enterprise",
-    price: "Custom",
-    period: "contact us",
-    description: "For orgs with compliance and scale requirements.",
-    features: [
-      "Self-hosted deployment",
-      "SSO & RBAC",
-      "Custom AI model tuning",
-      "Audit logs & SLA",
-      "Dedicated success manager",
-    ],
-    cta: "Contact Sales",
-    highlighted: false,
-  },
-] as const;
 
-export const testimonials = [
-  {
-    quote:
-      "Git-Analyzer showed us three stale branches blocking releases that we'd completely overlooked. We cut our deploy cycle by 40%.",
-    author: "Sarah Chen",
-    role: "Engineering Lead",
-    company: "Stackline",
-  },
-  {
-    quote:
-      "The PR risk scores are eerily accurate. We now require an extra review on anything flagged above medium — bugs in prod dropped noticeably.",
-    author: "Marcus Okonkwo",
-    role: "Staff Engineer",
-    company: "Relay Systems",
-  },
-  {
-    quote:
-      "I asked 'who owns the payments module?' and got an instant answer with commit stats. Onboarding new engineers is so much faster now.",
-    author: "Elena Vasquez",
-    role: "VP of Engineering",
-    company: "Northwind Labs",
-  },
-] as const;
+/* ========================================
+   PRICING — NO ACTIVE PLANS
+   Temporary export for compatibility.
+======================================== */
+
+export const pricingPlans: readonly {
+  name: string;
+  price: string;
+  period: string;
+  description: string;
+  features: readonly string[];
+  cta: string;
+  highlighted: boolean;
+}[] = [];
+
+
+/* ========================================
+   TESTIMONIALS — REMOVED
+   Temporary export for compatibility.
+======================================== */
+
+export const testimonials: readonly {
+  quote: string;
+  author: string;
+  role: string;
+  company: string;
+}[] = [];
+
+
+/* ========================================
+   FREQUENTLY ASKED QUESTIONS
+======================================== */
 
 export const faqs = [
   {
-    question: "Which git platforms does Git-Analyzer support?",
+    question: "What is RepoMind AI?",
     answer:
-      "Git-Analyzer works with GitHub, GitLab, and Bitbucket. You can also analyze any local git repository by pointing the CLI at your project directory.",
+      "RepoMind AI is a Retrieval-Augmented Generation (RAG) application designed to help developers understand GitHub repositories. It retrieves relevant source code and uses it as evidence to generate technical explanations about the repository.",
   },
   {
-    question: "Does my source code get sent to external servers?",
+    question: "How does RepoMind AI process my repository?",
     answer:
-      "On the Starter and Team plans, only git metadata (commits, diffs, PR info) is processed. Enterprise customers can run the full stack self-hosted so nothing leaves their infrastructure.",
+      "After you connect a GitHub repository, supported source files are parsed and divided into smaller code chunks. These chunks retain metadata such as file paths, line numbers, and programming languages. Embeddings are generated using the BAAI/bge-small-en-v1.5 model and stored in ChromaDB, alongside a BM25 keyword index.",
   },
   {
-    question: "How is this different from standard git analytics tools?",
+    question: "What kinds of questions can I ask?",
     answer:
-      "Traditional tools show charts and counts. Git-Analyzer uses AI to interpret patterns, score risk, answer natural-language questions, and recommend specific actions — not just display data.",
+      "You can ask questions about application architecture, authentication flows, specific files, code implementations, and relationships between different components. For example, you can ask how authentication works or where a particular feature is implemented.",
   },
   {
-    question: "Can I try it before committing to a paid plan?",
+    question: "How does RepoMind AI find relevant code?",
     answer:
-      "Yes. The Starter plan is free forever with one repo. Team plans include a 14-day free trial with full access to every feature — no credit card required.",
+      "RepoMind AI combines semantic vector search through ChromaDB with BM25 keyword-based retrieval. Reciprocal Rank Fusion combines the search results, while evidence filtering, prioritization, and context packing help select relevant code for the AI model.",
   },
   {
-    question: "How often is repository data refreshed?",
+    question: "How can I verify the AI-generated answers?",
     answer:
-      "Connected repos sync automatically on every push. You can also trigger a manual refresh from the dashboard or via webhook at any time.",
+      "RepoMind AI generates explanations using retrieved source code and provides citations pointing to relevant repository files and line numbers. Citation verification helps improve reliability, although AI-generated answers may still contain errors and should be checked against the original code.",
   },
 ] as const;
+
+
+/* ========================================
+   FOOTER NAVIGATION
+======================================== */
 
 export const footerLinks = {
   product: [
     { label: "Features", href: "#features" },
-    { label: "Pricing", href: "#pricing" },
-    { label: "Changelog", href: "#" },
-    { label: "Roadmap", href: "#" },
+    { label: "How It Works", href: "#how-it-works" },
+    { label: "FAQ", href: "#faq" },
   ],
   company: [
     { label: "About", href: "#" },
-    { label: "Blog", href: "#" },
-    { label: "Careers", href: "#" },
     { label: "Contact", href: "#" },
   ],
   legal: [

@@ -1,3 +1,4 @@
+
 import { cn } from "@/lib/utils";
 
 interface SectionHeadingProps {
@@ -24,15 +25,19 @@ export function SectionHeading({
       )}
     >
       {badge && (
-        <p className="text-sm font-medium tracking-wide text-violet-600 uppercase dark:text-violet-400">
+        <p className="text-sm font-medium tracking-wide text-[#52634D] uppercase dark:text-[#A3B18A]">
           {badge}
         </p>
       )}
+
       <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
         {title}
       </h2>
+
       {description && (
-        <p className="text-lg text-muted-foreground text-pretty">{description}</p>
+        <p className="text-lg text-muted-foreground text-pretty">
+          {description}
+        </p>
       )}
     </div>
   );

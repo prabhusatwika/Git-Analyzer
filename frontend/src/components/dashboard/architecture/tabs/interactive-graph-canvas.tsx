@@ -12,6 +12,8 @@ import {
   X,
 } from "lucide-react";
 
+import { ArchitectureSelect } from "../architecture-select";
+
 import type {
   AggregatedFileEdgeSchema,
   DependencyNodeMetricSchema,
@@ -49,23 +51,23 @@ interface LayoutEdge {
 }
 
 const LAYER_COLORS: Record<string, string> = {
-  api: "#3B82F6",
-  routes: "#3B82F6",
-  endpoints: "#3B82F6",
-  services: "#10B981",
-  service: "#10B981",
-  business: "#10B981",
-  models: "#8B5CF6",
-  model: "#8B5CF6",
-  database: "#8B5CF6",
-  db: "#8B5CF6",
-  core: "#F59E0B",
-  auth: "#EF4444",
-  utils: "#6B7280",
-  common: "#6B7280",
-  frontend: "#EC4899",
-  ui: "#EC4899",
-  default: "#52634D",
+  api: "#537A9C",
+  routes: "#537A9C",
+  endpoints: "#537A9C",
+  services: "#477B60",
+  service: "#477B60",
+  business: "#477B60",
+  models: "#8065A3",
+  model: "#8065A3",
+  database: "#8065A3",
+  db: "#8065A3",
+  core: "#A56E36",
+  auth: "#B94D43",
+  utils: "#65716D",
+  common: "#65716D",
+  frontend: "#A45F7B",
+  ui: "#A45F7B",
+  default: "#40583E",
 };
 
 function getLayerColor(layer?: string, filePath?: string): string {
@@ -102,7 +104,7 @@ export function InteractiveGraphCanvas({
       if (n.layer) set.add(n.layer);
       else {
         const parts = n.file_path.split("/");
-        if (parts.length > 1) set.add(parts[0]);
+        set.add(parts.length > 1 ? parts[0] : "root");
       }
     });
     return Array.from(set).sort();
@@ -148,14 +150,14 @@ export function InteractiveGraphCanvas({
     });
 
     const lNodes: LayoutNode[] = nodes.map((n) => {
-      const coord = nodeCoords.get(n.file_path) ?? { x: 200, y: 200, color: "#52634D" };
+      const coord = nodeCoords.get(n.file_path) ?? { x: 200, y: 200, color: "#40583E" };
       return {
         id: n.file_path,
         metric: n,
         x: coord.x,
         y: coord.y,
         radius: Math.min(24, Math.max(14, 12 + Math.log2((n.in_degree || 0) + (n.out_degree || 0) + 1) * 3)),
-        layer: n.layer || "default",
+        layer: n.layer || (n.file_path.includes("/") ? n.file_path.split("/")[0] : "root"),
         color: coord.color,
       };
     });
@@ -270,7 +272,7 @@ export function InteractiveGraphCanvas({
     return layoutNodes.filter((n) => {
       if (selectedLayer !== "all" && n.layer !== selectedLayer) return false;
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = searchQuery.trim().toLowerCase();
         return n.id.toLowerCase().includes(q) || n.layer.toLowerCase().includes(q);
       }
       return true;
@@ -280,24 +282,25 @@ export function InteractiveGraphCanvas({
   const filteredNodeIds = useMemo(() => new Set(filteredNodes.map((n) => n.id)), [filteredNodes]);
 
   return (
-    <div className="relative flex h-[620px] w-full flex-col overflow-hidden rounded-xl border border-[#DEDCD1] bg-[#FFFEFA] shadow-sm">
+    <div className="relative flex h-[620px] w-full flex-col rounded-[24px] border border-white/90 bg-white/65 shadow-[0_12px_36px_rgba(48,72,49,0.10)] backdrop-blur-xl">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DEDCD1] bg-[#F4F2E9]/70 px-4 py-2.5 backdrop-blur-sm">
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 rounded-t-[24px] border-b border-[#CDD9C5] bg-gradient-to-r from-[#D2E1C8]/95 via-[#EAF0E4]/90 to-[#F1EBDD]/90 px-4 py-3 backdrop-blur-xl">
         {/* Search & Filter */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777B72]" />
+            <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#526B50]" />
             <input
               type="text"
-              placeholder="Search file node..."
+              aria-label="Search file nodes"
+              placeholder="Search files..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8 w-44 rounded-lg border border-[#DEDCD1] bg-white pl-8 pr-2.5 text-xs text-[#303A32] placeholder:text-[#92958A] focus:border-[#52634D] focus:outline-none sm:w-60"
+              className="h-10 w-44 rounded-xl border border-[#71866A] bg-[#FFFEFA] pl-8 pr-8 text-sm text-[#304831] placeholder:text-[#526B50] focus:border-[#40583E] focus:outline-none sm:w-60"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#92958A] hover:text-[#303A32]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#657B5D] hover:text-[#304831]"
               >
                 <X className="size-3" />
               </button>
@@ -305,20 +308,18 @@ export function InteractiveGraphCanvas({
           </div>
 
           {distinctLayers.length > 0 && (
-            <div className="flex items-center gap-1.5 text-xs text-[#777B72]">
+            <div className="flex items-center gap-1.5 text-xs text-[#526B50]">
               <Filter className="size-3.5" />
-              <select
+              <ArchitectureSelect
+                ariaLabel="Filter by layer"
                 value={selectedLayer}
-                onChange={(e) => setSelectedLayer(e.target.value)}
-                className="h-8 rounded-lg border border-[#DEDCD1] bg-white px-2 py-1 text-xs text-[#303A32] focus:border-[#52634D] focus:outline-none"
-              >
-                <option value="all">All Layers ({distinctLayers.length})</option>
-                {distinctLayers.map((lyr) => (
-                  <option key={lyr} value={lyr}>
-                    {lyr}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedLayer}
+                className="max-w-[220px]"
+                options={[
+                  { value: "all", label: `All Layers (${distinctLayers.length})` },
+                  ...distinctLayers.map((lyr) => ({ value: lyr, label: lyr })),
+                ]}
+              />
             </div>
           )}
         </div>
@@ -328,32 +329,32 @@ export function InteractiveGraphCanvas({
           <button
             onClick={() => setScale((s) => Math.min(2.5, s * 1.2))}
             title="Zoom In"
-            className="flex size-7 items-center justify-center rounded-lg border border-[#DEDCD1] bg-white text-[#52634D] shadow-xs hover:bg-[#E8E8DC]"
+            className="flex size-9 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-[#40583E] shadow-sm transition-colors hover:bg-[#40583E] hover:text-white focus-visible:outline-2 focus-visible:outline-[#40583E]"
           >
             <ZoomIn className="size-3.5" />
           </button>
           <button
             onClick={() => setScale((s) => Math.max(0.2, s * 0.8))}
             title="Zoom Out"
-            className="flex size-7 items-center justify-center rounded-lg border border-[#DEDCD1] bg-white text-[#52634D] shadow-xs hover:bg-[#E8E8DC]"
+            className="flex size-9 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-[#40583E] shadow-sm transition-colors hover:bg-[#40583E] hover:text-white focus-visible:outline-2 focus-visible:outline-[#40583E]"
           >
             <ZoomOut className="size-3.5" />
           </button>
           <button
             onClick={handleFitToView}
             title="Fit to View"
-            className="flex size-7 items-center justify-center rounded-lg border border-[#DEDCD1] bg-white text-[#52634D] shadow-xs hover:bg-[#E8E8DC]"
+            className="flex size-9 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-[#40583E] shadow-sm transition-colors hover:bg-[#40583E] hover:text-white focus-visible:outline-2 focus-visible:outline-[#40583E]"
           >
             <Maximize2 className="size-3.5" />
           </button>
           <button
             onClick={handleResetZoom}
             title="Reset"
-            className="flex size-7 items-center justify-center rounded-lg border border-[#DEDCD1] bg-white text-[#52634D] shadow-xs hover:bg-[#E8E8DC]"
+            className="flex size-9 items-center justify-center rounded-xl border border-white/80 bg-white/70 text-[#40583E] shadow-sm transition-colors hover:bg-[#40583E] hover:text-white focus-visible:outline-2 focus-visible:outline-[#40583E]"
           >
             <RotateCcw className="size-3.5" />
           </button>
-          <span className="ml-1 text-[11px] font-mono font-medium text-[#777B72]">
+          <span className="ml-1 text-[11px] font-mono font-medium text-[#526B50]">
             {Math.round(scale * 100)}%
           </span>
         </div>
@@ -367,7 +368,8 @@ export function InteractiveGraphCanvas({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className={`relative flex-1 cursor-${isDragging ? "grabbing" : "grab"} select-none overflow-hidden bg-[#FAF9F5]`}
+        className={`relative min-h-0 flex-1 ${isDragging ? "cursor-grabbing" : "cursor-grab"} select-none overflow-hidden rounded-b-[24px] bg-[#FAF9F5]`}
+        style={{ backgroundImage: "radial-gradient(circle, #A9B99C80 1px, transparent 1px), linear-gradient(135deg, #FBFAF5, #EAF0E4)", backgroundSize: "18px 18px, 100% 100%" }}
       >
         <svg className="size-full">
           <defs>
@@ -381,7 +383,7 @@ export function InteractiveGraphCanvas({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 9 5 L 0 9 z" fill="#A5A69C" />
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#84967D" />
             </marker>
             {/* Arrowhead marker for circular/cyclic edges */}
             <marker
@@ -393,7 +395,7 @@ export function InteractiveGraphCanvas({
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 9 5 L 0 9 z" fill="#EF4444" />
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#B94D43" />
             </marker>
             {/* Arrowhead marker for active/selected edges */}
             <marker
@@ -405,7 +407,7 @@ export function InteractiveGraphCanvas({
               markerHeight="7"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1 L 9 5 L 0 9 z" fill="#52634D" />
+              <path d="M 0 1 L 9 5 L 0 9 z" fill="#40583E" />
             </marker>
           </defs>
 
@@ -422,10 +424,10 @@ export function InteractiveGraphCanvas({
               const isDimmed = selectedNode && !isEdgeActive;
 
               const strokeColor = edge.isCircular
-                ? "#EF4444"
+                ? "#B94D43"
                 : isEdgeActive
-                ? "#52634D"
-                : "#C8C6BA";
+                ? "#40583E"
+                : "#A5B49D";
               const strokeWidth = isEdgeActive ? 2.5 : edge.isCircular ? 2 : Math.min(3, 1 + edge.weight * 0.4);
               const marker = edge.isCircular
                 ? "url(#arrow-circular)"
@@ -474,7 +476,11 @@ export function InteractiveGraphCanvas({
                     e.stopPropagation();
                     onSelectNode(isSelected ? null : node.metric);
                   }}
-                  className="cursor-pointer transition-transform duration-150"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Inspect ${node.id}`}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelectNode(isSelected ? null : node.metric); } }}
+                  className="cursor-pointer outline-none focus-visible:opacity-80"
                   opacity={isDimmed ? 0.25 : 1}
                 >
                   {/* Selection Glow / Pulse */}
@@ -482,10 +488,10 @@ export function InteractiveGraphCanvas({
                     <circle
                       r={node.radius + 8}
                       fill="none"
-                      stroke="#52634D"
+                      stroke="#40583E"
                       strokeWidth="3"
                       strokeDasharray="4 3"
-                      className="animate-spin-slow"
+                      opacity="0.8"
                     />
                   )}
 
@@ -493,7 +499,8 @@ export function InteractiveGraphCanvas({
                   <circle
                     r={node.radius}
                     fill={node.color}
-                    stroke={isSelected ? "#303A32" : "#FFFFFF"}
+                    style={{ filter: "drop-shadow(0px 3px 4px rgba(48,72,49,0.20))" }}
+                    stroke={isSelected ? "#304831" : "#FFFFFF"}
                     strokeWidth={isSelected ? 2.5 : 2}
                     className="shadow-sm transition-colors hover:brightness-110"
                   />
@@ -514,21 +521,21 @@ export function InteractiveGraphCanvas({
                   <g transform={`translate(${node.radius + 6}, 3)`}>
                     <rect
                       x={-2}
-                      y={-12}
-                      width={Math.max(60, shortName.length * 6.8 + 8)}
-                      height={dirName ? 26 : 16}
-                      rx="4"
+                      y={-16}
+                      width={Math.max(60, Math.max(shortName.length * 7.5, dirName.length * 6.5) + 14)}
+                      height={dirName ? 34 : 24}
+                      rx="7"
                       fill="#FFFEFA"
-                      fillOpacity="0.88"
-                      stroke="#DEDCD1"
+                      fillOpacity="0.96"
+                      stroke="#CDD9C5"
                       strokeWidth="1"
                     />
                     <text
                       x="3"
                       y="0"
-                      fontSize="10"
+                      fontSize="12"
                       fontWeight="600"
-                      fill="#303A32"
+                      fill="#304831"
                       className="select-none font-mono"
                     >
                       {shortName}
@@ -536,9 +543,9 @@ export function InteractiveGraphCanvas({
                     {dirName && (
                       <text
                         x="3"
-                        y="10"
-                        fontSize="8"
-                        fill="#777B72"
+                        y="13"
+                        fontSize="10"
+                        fill="#526B50"
                         className="select-none font-mono"
                       >
                         {dirName}
@@ -551,32 +558,41 @@ export function InteractiveGraphCanvas({
           </g>
         </svg>
 
+        {filteredNodes.length === 0 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 text-center">
+            <div className="rounded-2xl border border-white/90 bg-white/85 p-6 shadow-sm backdrop-blur-md">
+              <p className="text-base font-semibold text-[#304831]">{nodes.length ? "No matching files" : "No files to display"}</p>
+              <p className="mt-2 text-sm text-[#526B50]">{nodes.length ? "Try another search or layer filter." : "No dependency nodes were returned for this repository."}</p>
+            </div>
+          </div>
+        )}
+
         {/* Floating Legend */}
-        <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-lg border border-[#DEDCD1]/80 bg-[#FFFEFA]/90 px-3 py-1.5 text-[11px] backdrop-blur-xs">
-          <div className="flex items-center gap-1.5 font-medium text-[#303A32]">
-            <Layers className="size-3 text-[#52634D]" />
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/90 bg-[#FFFEFA]/90 px-3 py-2 text-xs shadow-sm backdrop-blur-md">
+          <div className="flex items-center gap-1.5 font-medium text-[#304831]">
+            <Layers className="size-3 text-[#40583E]" />
             <span>Layers:</span>
           </div>
-          {Object.entries(LAYER_COLORS).slice(0, 5).map(([key, color]) => (
-            <div key={key} className="flex items-center gap-1 text-[#777B72]">
+          {Object.entries({ API: LAYER_COLORS.api, Services: LAYER_COLORS.services, Models: LAYER_COLORS.models, Core: LAYER_COLORS.core, Auth: LAYER_COLORS.auth, Utils: LAYER_COLORS.utils, UI: LAYER_COLORS.ui, Other: LAYER_COLORS.default }).map(([key, color]) => (
+            <div key={key} className="flex items-center gap-1 text-[#526B50]">
               <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
               <span className="capitalize">{key}</span>
             </div>
           ))}
-          <div className="flex items-center gap-1 text-[#EF4444]">
-            <span className="size-2 rounded-full bg-[#EF4444]" />
+          <div className="flex items-center gap-1 text-[#B94D43]">
+            <span className="size-2 rounded-full bg-[#B94D43]" />
             <span>Circular/Cycle</span>
           </div>
         </div>
 
         {/* Graph Quick Stats Badge */}
-        <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-3 rounded-lg border border-[#DEDCD1]/80 bg-[#FFFEFA]/90 px-3 py-1.5 text-xs text-[#777B72] backdrop-blur-xs">
+        <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-3 rounded-xl border border-white/30 bg-[#40583E]/95 px-3 py-2 text-xs text-[#EAF0E4] shadow-md backdrop-blur-md">
           <span>
-            <strong className="font-semibold text-[#303A32]">{filteredNodes.length}</strong> nodes
+            <strong className="font-semibold text-white">{filteredNodes.length}</strong> nodes
           </span>
-          <span className="text-[#DEDCD1]">|</span>
+          <span className="text-[#CDD9C5]">|</span>
           <span>
-            <strong className="font-semibold text-[#303A32]">{layoutEdges.length}</strong> edges
+            <strong className="font-semibold text-white">{layoutEdges.filter((edge) => filteredNodeIds.has(edge.source) && filteredNodeIds.has(edge.target)).length}</strong> edges
           </span>
         </div>
       </div>
